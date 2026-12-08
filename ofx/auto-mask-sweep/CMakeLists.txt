@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.20)
+project(AutoMaskSweep VERSION 2.0.0 LANGUAGES CXX)
+
+if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "Configure with Visual Studio for Windows x64.")
+endif()
+
+set(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/openfx")
+set(support ofxsCore ofxsImageEffect ofxsInteract ofxsLog ofxsMultiThread
+            ofxsParams ofxsProperty ofxsPropertyValidation)
+list(TRANSFORM support PREPEND "${sdk}/Support/Library/")
+list(TRANSFORM support APPEND ".cpp")
+add_library(AutoMaskSweep MODULE plugin.cpp ${support})
+target_include_directories(AutoMaskSweep PRIVATE "${sdk}/include" "${sdk}/Support/include")
+target_compile_definitions(AutoMaskSweep PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(AutoMaskSweep PRIVATE /utf-8)
+set_target_properties(AutoMaskSweep PROPERTIES PREFIX "" OUTPUT_NAME AutoMaskSweep2 SUFFIX ".ofx" CXX_STANDARD 14
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set(bundle AutoMaskSweep2.ofx.bundle/Contents)
+install(TARGETS AutoMaskSweep LIBRARY DESTINATION "${bundle}/Win64")
+install(FILES "${sdk}/Support/LICENSE" DESTINATION "${bundle}/Resources")
+install(FILES Install.cmd README.md DESTINATION .)
+set(CPACK_GENERATOR ZIP)
+set(CPACK_PACKAGE_FILE_NAME "AutoMaskSweep-${PROJECT_VERSION}-Windows-x64")
+include(CPack)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(sweep_tests tests.cpp)
+    add_test(NAME sweep_pixels_and_timing COMMAND sweep_tests)
+endif()

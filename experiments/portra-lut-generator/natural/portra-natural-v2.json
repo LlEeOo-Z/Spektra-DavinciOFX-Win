@@ -1,0 +1,23 @@
+{
+  "source": "input.mp4",
+  "frames": 301,
+  "seconds": 74.57318839999994,
+  "updates": 1,
+  "update_ms": [
+    4897.350399999823
+  ],
+  "settings": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "end": null,
+  "method": "cubic",
+  "engine_imported": false,
+  "look": "natural",
+  "tone": 0.68,
+  "colour": 0.45,
+  "bit_depth": 10,
+  "first_host_rgb_s": 15.786025199999813,
+  "profile_stage_ms": {}
+}

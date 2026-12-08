@@ -1,0 +1,19 @@
+{
+  "frames": 780,
+  "frame_pairs": 779,
+  "audio_packets": 610,
+  "audio_sha256": "d6d02428668a1d9f58e0c2c1aeca0a247a2d2ae604bf3fce7e8fbbd3caa91cae",
+  "pts_match": true,
+  "model_vs_baked": {
+    "max_mean_step": 0.09225250780582428,
+    "worst_frame": 748,
+    "pairs_above_one_code": 0,
+    "worst_pair_pixel_p99": 3.9813613891601562
+  },
+  "decoded_vs_model": {
+    "max_mean_step": 0.695182740688324,
+    "worst_frame": 745,
+    "pairs_above_one_code": 0,
+    "worst_pair_pixel_p99": 41.379093170166016
+  }
+}

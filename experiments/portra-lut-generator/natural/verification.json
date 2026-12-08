@@ -1,0 +1,149 @@
+{
+  "deliveries": {
+    "portra-natural-v2": {
+      "frames": 301,
+      "audio_packets": 433,
+      "audio_sha256": "41e9e8dbd6f5ae71073f821134eb2547acc57f206e32c74698e5f574cab99219",
+      "pixel_format": "yuv420p10le",
+      "colour_tags": "BT.709 limited",
+      "width": 3840,
+      "height": 2160,
+      "pts_match": true
+    },
+    "portra-natural-keyed-v2": {
+      "frames": 301,
+      "audio_packets": 433,
+      "audio_sha256": "41e9e8dbd6f5ae71073f821134eb2547acc57f206e32c74698e5f574cab99219",
+      "pixel_format": "yuv420p10le",
+      "colour_tags": "BT.709 limited",
+      "width": 3840,
+      "height": 2160,
+      "pts_match": true
+    }
+  },
+  "frame_samples": [
+    {
+      "index": 23,
+      "pts_s": 0.7666666666666667,
+      "old": {
+        "chroma_drift_p99": 0.11235685646533966,
+        "lightness_change_p99": 0.12115180492401123
+      },
+      "new_keyed": {
+        "chroma_drift_p99": 0.020438482984900475,
+        "lightness_change_p99": 0.08097320795059204
+      },
+      "new_stable": {
+        "chroma_drift_p99": 0.016646604984998703,
+        "lightness_change_p99": 0.08463925123214722
+      },
+      "old_before_encode": {
+        "chroma_drift_p99": 0.11220809817314148,
+        "lightness_change_p99": 0.1183592677116394
+      },
+      "new_keyed_before_encode": {
+        "chroma_drift_p99": 0.016721710562705994,
+        "lightness_change_p99": 0.08047276735305786
+      },
+      "new_stable_before_encode": {
+        "chroma_drift_p99": 0.01530520711094141,
+        "lightness_change_p99": 0.08410710096359253
+      }
+    },
+    {
+      "index": 81,
+      "pts_s": 2.7,
+      "old": {
+        "chroma_drift_p99": 0.07799883186817169,
+        "lightness_change_p99": 0.13747268915176392
+      },
+      "new_keyed": {
+        "chroma_drift_p99": 0.019389474764466286,
+        "lightness_change_p99": 0.09084618091583252
+      },
+      "new_stable": {
+        "chroma_drift_p99": 0.02014126256108284,
+        "lightness_change_p99": 0.0942261815071106
+      },
+      "old_before_encode": {
+        "chroma_drift_p99": 0.07472752034664154,
+        "lightness_change_p99": 0.13383573293685913
+      },
+      "new_keyed_before_encode": {
+        "chroma_drift_p99": 0.01679304800927639,
+        "lightness_change_p99": 0.0910077691078186
+      },
+      "new_stable_before_encode": {
+        "chroma_drift_p99": 0.019596057012677193,
+        "lightness_change_p99": 0.09405112266540527
+      }
+    },
+    {
+      "index": 154,
+      "pts_s": 5.133333333333334,
+      "old": {
+        "chroma_drift_p99": 0.0403786227107048,
+        "lightness_change_p99": 0.13771075010299683
+      },
+      "new_keyed": {
+        "chroma_drift_p99": 0.01986651122570038,
+        "lightness_change_p99": 0.09107828140258789
+      },
+      "new_stable": {
+        "chroma_drift_p99": 0.019698668271303177,
+        "lightness_change_p99": 0.09095263481140137
+      },
+      "old_before_encode": {
+        "chroma_drift_p99": 0.03934761881828308,
+        "lightness_change_p99": 0.13352060317993164
+      },
+      "new_keyed_before_encode": {
+        "chroma_drift_p99": 0.019308723509311676,
+        "lightness_change_p99": 0.09078967571258545
+      },
+      "new_stable_before_encode": {
+        "chroma_drift_p99": 0.019130278378725052,
+        "lightness_change_p99": 0.09064376354217529
+      }
+    },
+    {
+      "index": 274,
+      "pts_s": 9.133333333333333,
+      "old": {
+        "chroma_drift_p99": 0.1285424679517746,
+        "lightness_change_p99": 0.17966049909591675
+      },
+      "new_keyed": {
+        "chroma_drift_p99": 0.026947621256113052,
+        "lightness_change_p99": 0.11953949928283691
+      },
+      "new_stable": {
+        "chroma_drift_p99": 0.019411463290452957,
+        "lightness_change_p99": 0.09266477823257446
+      },
+      "old_before_encode": {
+        "chroma_drift_p99": 0.1286400854587555,
+        "lightness_change_p99": 0.17438840866088867
+      },
+      "new_keyed_before_encode": {
+        "chroma_drift_p99": 0.026156600564718246,
+        "lightness_change_p99": 0.11876827478408813
+      },
+      "new_stable_before_encode": {
+        "chroma_drift_p99": 0.018511738628149033,
+        "lightness_change_p99": 0.0922735333442688
+      }
+    }
+  ],
+  "patch_motion": {
+    "old": {
+      "worst_frame_p99_code": 0.6071160435676575,
+      "endpoint_change_p99_code": 155.80648803710938
+    },
+    "natural": {
+      "worst_frame_p99_code": 0.26302310824394226,
+      "endpoint_change_p99_code": 70.5514144897461
+    }
+  },
+  "added_neutral_tone_reversals": 0
+}

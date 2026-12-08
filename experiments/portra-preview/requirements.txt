@@ -1,0 +1,5 @@
+# Run with Python 3.13; obtain the CUDA torch wheel from its cu130 index.
+torch==2.13.0+cu130
+numpy==2.5.2
+# Only needed to resample original video files. shots.npz is supplied.
+av==18.1.0

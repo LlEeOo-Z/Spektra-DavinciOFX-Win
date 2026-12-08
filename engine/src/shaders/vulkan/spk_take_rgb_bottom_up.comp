@@ -1,0 +1,24 @@
+#version 450
+
+// RGB/RGBA host image whose first row is the bottom row. Write the engine's
+// top-row-first RGB source while dropping alpha, avoiding a full CPU flip.
+layout(local_size_x = 256) in;
+layout(set = 0, binding = 0, std430) readonly buffer Input { float value[]; } input_data;
+layout(set = 0, binding = 1, std430) readonly buffer Meta { uint value[]; } meta;
+layout(set = 0, binding = 2, std430) writeonly buffer Output { float value[]; } output_data;
+
+uint spk_global_index() {
+    return gl_GlobalInvocationID.y * (gl_NumWorkGroups.x * gl_WorkGroupSize.x) + gl_GlobalInvocationID.x;
+}
+
+void main() {
+    uint i = spk_global_index();
+    uint n = meta.value[0];
+    uint channels = meta.value[1];
+    uint width = meta.value[2];
+    uint height = meta.value[3];
+    if (i >= n) return;
+    uint source_pixel = (height - 1 - i / width) * width + i % width;
+    for (uint c = 0; c < 3; ++c)
+        output_data.value[3 * i + c] = input_data.value[channels * source_pixel + c];
+}

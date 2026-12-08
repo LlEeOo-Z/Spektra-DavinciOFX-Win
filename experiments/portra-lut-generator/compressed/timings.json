@@ -1,0 +1,566 @@
+{
+ "cold": [
+  {
+   "method": "cubic",
+   "repeat": 0,
+   "launch_first_rgb_ms": 16596.126199998253,
+   "load_context_ms": 2447.819299999537,
+   "first_config_ms": 4969.83850000106,
+   "in_process_first_rgb_ms": 15033.284200002527
+  },
+  {
+   "method": "learned",
+   "repeat": 0,
+   "launch_first_rgb_ms": 16218.262999998842,
+   "load_context_ms": 2524.9187999979767,
+   "first_config_ms": 7614.35419999907,
+   "in_process_first_rgb_ms": 14650.722399997903
+  },
+  {
+   "method": "compressed",
+   "repeat": 0,
+   "launch_first_rgb_ms": 16753.878200001054,
+   "load_context_ms": 2448.103999999148,
+   "first_config_ms": 5174.47429999811,
+   "in_process_first_rgb_ms": 15195.142100001249
+  },
+  {
+   "method": "compressed",
+   "repeat": 1,
+   "launch_first_rgb_ms": 16418.13899999761,
+   "load_context_ms": 2501.210499998706,
+   "first_config_ms": 5273.746400001983,
+   "in_process_first_rgb_ms": 14857.176499997877
+  },
+  {
+   "method": "cubic",
+   "repeat": 1,
+   "launch_first_rgb_ms": 16646.423800000775,
+   "load_context_ms": 2641.9788999992306,
+   "first_config_ms": 5443.161000002874,
+   "in_process_first_rgb_ms": 14984.621799998422
+  },
+  {
+   "method": "learned",
+   "repeat": 1,
+   "launch_first_rgb_ms": 15785.960400000477,
+   "load_context_ms": 2538.5370000003604,
+   "first_config_ms": 7377.851900000678,
+   "in_process_first_rgb_ms": 14184.95030000122
+  },
+  {
+   "method": "compressed",
+   "repeat": 2,
+   "launch_first_rgb_ms": 16134.935599999153,
+   "load_context_ms": 2461.1126000017975,
+   "first_config_ms": 5072.911299997941,
+   "in_process_first_rgb_ms": 14568.442600000708
+  },
+  {
+   "method": "cubic",
+   "repeat": 2,
+   "launch_first_rgb_ms": 16980.57119999794,
+   "load_context_ms": 2587.108600000647,
+   "first_config_ms": 5464.215199997852,
+   "in_process_first_rgb_ms": 15259.241499999916
+  },
+  {
+   "method": "learned",
+   "repeat": 2,
+   "launch_first_rgb_ms": 16688.10239999948,
+   "load_context_ms": 2622.0121000005747,
+   "first_config_ms": 8002.0127999996475,
+   "in_process_first_rgb_ms": 15110.182599997643
+  }
+ ],
+ "warm": {
+  "learned": [
+   {
+    "update_ms": 1.1477000007289462,
+    "stable_4k_device_ms": 6.283000002440531,
+    "stable_4k_host_ms": 45.94590000124299
+   },
+   {
+    "update_ms": 4.70330000098329,
+    "stable_4k_device_ms": 5.999699998938013,
+    "stable_4k_host_ms": 24.50689999750466
+   },
+   {
+    "update_ms": 0.9457999985897914,
+    "stable_4k_device_ms": 5.693899998732377,
+    "stable_4k_host_ms": 25.61520000017481
+   },
+   {
+    "update_ms": 0.857999999425374,
+    "stable_4k_device_ms": 5.848400000104448,
+    "stable_4k_host_ms": 23.30889999939245
+   },
+   {
+    "update_ms": 0.6893999998283107,
+    "stable_4k_device_ms": 5.185999998502666,
+    "stable_4k_host_ms": 23.775600002409192
+   },
+   {
+    "update_ms": 1.0337999992771074,
+    "stable_4k_device_ms": 5.0709000024653506,
+    "stable_4k_host_ms": 45.683799999096664
+   },
+   {
+    "update_ms": 0.7006999985605944,
+    "stable_4k_device_ms": 5.539200003113365,
+    "stable_4k_host_ms": 22.62189999964903
+   },
+   {
+    "update_ms": 0.8338000006915536,
+    "stable_4k_device_ms": 5.375999997340841,
+    "stable_4k_host_ms": 23.97439999913331
+   },
+   {
+    "update_ms": 0.9348999992653262,
+    "stable_4k_device_ms": 5.125399999087676,
+    "stable_4k_host_ms": 22.70430000135093
+   },
+   {
+    "update_ms": 1.1744999974325765,
+    "stable_4k_device_ms": 5.146699997567339,
+    "stable_4k_host_ms": 21.96120000007795
+   },
+   {
+    "update_ms": 0.7795000019541476,
+    "stable_4k_device_ms": 5.278299999190494,
+    "stable_4k_host_ms": 43.64510000232258
+   },
+   {
+    "update_ms": 1.0073999983433168,
+    "stable_4k_device_ms": 4.9295999997411855,
+    "stable_4k_host_ms": 24.272800001199357
+   },
+   {
+    "update_ms": 1.3030000009166542,
+    "stable_4k_device_ms": 5.013799996959278,
+    "stable_4k_host_ms": 29.58070000022417
+   },
+   {
+    "update_ms": 1.1189000033482444,
+    "stable_4k_device_ms": 5.056300000433112,
+    "stable_4k_host_ms": 21.596999999019317
+   },
+   {
+    "update_ms": 0.6520000024465844,
+    "stable_4k_device_ms": 5.444900001748465,
+    "stable_4k_host_ms": 24.24369999789633
+   },
+   {
+    "update_ms": 0.7889999978942797,
+    "stable_4k_device_ms": 5.134699997142889,
+    "stable_4k_host_ms": 22.698200002196245
+   },
+   {
+    "update_ms": 0.9465000002819579,
+    "stable_4k_device_ms": 5.658599999151193,
+    "stable_4k_host_ms": 22.882199999003205
+   },
+   {
+    "update_ms": 1.0339000000385568,
+    "stable_4k_device_ms": 5.222199997660937,
+    "stable_4k_host_ms": 42.49010000057751
+   },
+   {
+    "update_ms": 0.6653999989794102,
+    "stable_4k_device_ms": 5.115300002216827,
+    "stable_4k_host_ms": 20.338700000138488
+   },
+   {
+    "update_ms": 1.1521000014909077,
+    "stable_4k_device_ms": 4.992899997887434,
+    "stable_4k_host_ms": 44.74580000169226
+   },
+   {
+    "update_ms": 0.6954999989829957,
+    "stable_4k_device_ms": 5.023699999583187,
+    "stable_4k_host_ms": 20.157200000539888
+   },
+   {
+    "update_ms": 0.69449999864446,
+    "stable_4k_device_ms": 5.113399998663226,
+    "stable_4k_host_ms": 29.40139999918756
+   },
+   {
+    "update_ms": 0.7918000010249671,
+    "stable_4k_device_ms": 4.912199998216238,
+    "stable_4k_host_ms": 21.81630000268342
+   },
+   {
+    "update_ms": 0.6946000030438881,
+    "stable_4k_device_ms": 4.976100000931183,
+    "stable_4k_host_ms": 24.319299998751376
+   },
+   {
+    "update_ms": 1.1912000009033363,
+    "stable_4k_device_ms": 4.998200001864461,
+    "stable_4k_host_ms": 21.62529999986873
+   },
+   {
+    "update_ms": 0.7215000005089678,
+    "stable_4k_device_ms": 5.051299998740433,
+    "stable_4k_host_ms": 24.75330000015674
+   },
+   {
+    "update_ms": 0.7539000034739729,
+    "stable_4k_device_ms": 5.047100003139349,
+    "stable_4k_host_ms": 30.218100000638515
+   },
+   {
+    "update_ms": 1.1962999997194856,
+    "stable_4k_device_ms": 4.911100000754232,
+    "stable_4k_host_ms": 25.1605000012205
+   },
+   {
+    "update_ms": 0.9347000013804063,
+    "stable_4k_device_ms": 5.507599998963997,
+    "stable_4k_host_ms": 22.377100001904182
+   },
+   {
+    "update_ms": 0.849000000016531,
+    "stable_4k_device_ms": 5.029200001445133,
+    "stable_4k_host_ms": 22.253499999351334
+   },
+   {
+    "update_ms": 0.9671000007074326,
+    "stable_4k_device_ms": 5.135000003065215,
+    "stable_4k_host_ms": 23.914699999295408
+   },
+   {
+    "update_ms": 0.6773999994038604,
+    "stable_4k_device_ms": 4.919499999232357,
+    "stable_4k_host_ms": 22.33409999826108
+   }
+  ],
+  "cubic": [
+   {
+    "update_ms": 2.1527999997488223,
+    "stable_4k_device_ms": 6.642399999691406,
+    "stable_4k_host_ms": 29.33870000197203
+   },
+   {
+    "update_ms": 2.0920999995723832,
+    "stable_4k_device_ms": 5.83849999748054,
+    "stable_4k_host_ms": 23.460399999748915
+   },
+   {
+    "update_ms": 2.195099998061778,
+    "stable_4k_device_ms": 6.115600001066923,
+    "stable_4k_host_ms": 28.40959999957704
+   },
+   {
+    "update_ms": 1.7462000032537617,
+    "stable_4k_device_ms": 5.146999999851687,
+    "stable_4k_host_ms": 46.4934000010544
+   },
+   {
+    "update_ms": 1.7646999986027367,
+    "stable_4k_device_ms": 5.278399999951944,
+    "stable_4k_host_ms": 25.435200001084013
+   },
+   {
+    "update_ms": 1.6872999985935166,
+    "stable_4k_device_ms": 5.395899999712128,
+    "stable_4k_host_ms": 23.997199998120777
+   },
+   {
+    "update_ms": 1.7148000006272923,
+    "stable_4k_device_ms": 5.621699998300755,
+    "stable_4k_host_ms": 22.027899998647626
+   },
+   {
+    "update_ms": 1.5763000010338146,
+    "stable_4k_device_ms": 5.6627999983902555,
+    "stable_4k_host_ms": 44.48940000293078
+   },
+   {
+    "update_ms": 1.686600000539329,
+    "stable_4k_device_ms": 4.861899997194996,
+    "stable_4k_host_ms": 21.701400000893045
+   },
+   {
+    "update_ms": 1.548600001115119,
+    "stable_4k_device_ms": 4.9593000003369525,
+    "stable_4k_host_ms": 30.009300000529038
+   },
+   {
+    "update_ms": 1.6818000003695488,
+    "stable_4k_device_ms": 5.032099998061312,
+    "stable_4k_host_ms": 23.11600000030012
+   },
+   {
+    "update_ms": 1.7162000003736466,
+    "stable_4k_device_ms": 4.963999999745283,
+    "stable_4k_host_ms": 23.859699998865835
+   },
+   {
+    "update_ms": 1.7401000004610978,
+    "stable_4k_device_ms": 4.975800002284814,
+    "stable_4k_host_ms": 20.644599997467594
+   },
+   {
+    "update_ms": 1.589899999089539,
+    "stable_4k_device_ms": 5.093299998407019,
+    "stable_4k_host_ms": 21.166700000321725
+   },
+   {
+    "update_ms": 2.246000000013737,
+    "stable_4k_device_ms": 5.50429999930202,
+    "stable_4k_host_ms": 44.03129999991506
+   },
+   {
+    "update_ms": 1.7205000003741588,
+    "stable_4k_device_ms": 4.885499998636078,
+    "stable_4k_host_ms": 23.932200001581805
+   },
+   {
+    "update_ms": 1.6542000012123026,
+    "stable_4k_device_ms": 4.978500001016073,
+    "stable_4k_host_ms": 22.08759999848553
+   },
+   {
+    "update_ms": 1.6716999998607207,
+    "stable_4k_device_ms": 5.009799999243114,
+    "stable_4k_host_ms": 20.238599998265272
+   },
+   {
+    "update_ms": 1.6801000019768253,
+    "stable_4k_device_ms": 5.629999999655411,
+    "stable_4k_host_ms": 21.44140000018524
+   },
+   {
+    "update_ms": 1.5158999995037448,
+    "stable_4k_device_ms": 5.10260000010021,
+    "stable_4k_host_ms": 32.161099999939324
+   },
+   {
+    "update_ms": 1.544599999760976,
+    "stable_4k_device_ms": 5.476999998791143,
+    "stable_4k_host_ms": 22.423099999286933
+   },
+   {
+    "update_ms": 1.5242000008584,
+    "stable_4k_device_ms": 5.3442999997059815,
+    "stable_4k_host_ms": 22.65840000109165
+   },
+   {
+    "update_ms": 1.5966999999363907,
+    "stable_4k_device_ms": 4.896399997960543,
+    "stable_4k_host_ms": 22.3225999980059
+   },
+   {
+    "update_ms": 1.7055999996955507,
+    "stable_4k_device_ms": 5.135200000950135,
+    "stable_4k_host_ms": 28.326700001343852
+   },
+   {
+    "update_ms": 1.7551000019011553,
+    "stable_4k_device_ms": 5.27689999944414,
+    "stable_4k_host_ms": 45.3854000006686
+   },
+   {
+    "update_ms": 1.537399999506306,
+    "stable_4k_device_ms": 5.117700002301717,
+    "stable_4k_host_ms": 22.07509999789181
+   },
+   {
+    "update_ms": 1.7526999981782865,
+    "stable_4k_device_ms": 4.893400000582915,
+    "stable_4k_host_ms": 21.317099999578204
+   },
+   {
+    "update_ms": 1.6206000000238419,
+    "stable_4k_device_ms": 4.961500002536923,
+    "stable_4k_host_ms": 22.926199999346863
+   },
+   {
+    "update_ms": 1.7695999995339662,
+    "stable_4k_device_ms": 4.9250999982177746,
+    "stable_4k_host_ms": 45.53300000043237
+   },
+   {
+    "update_ms": 1.646900000196183,
+    "stable_4k_device_ms": 5.458900002849987,
+    "stable_4k_host_ms": 23.456200000509853
+   },
+   {
+    "update_ms": 1.7221000016434118,
+    "stable_4k_device_ms": 4.875599999650149,
+    "stable_4k_host_ms": 27.273400002741255
+   },
+   {
+    "update_ms": 1.7841999979282264,
+    "stable_4k_device_ms": 4.971400001522852,
+    "stable_4k_host_ms": 43.44710000077612
+   }
+  ],
+  "compressed": [
+   {
+    "update_ms": 1.1411000014049932,
+    "stable_4k_device_ms": 5.819199999677949,
+    "stable_4k_host_ms": 21.458900002471637
+   },
+   {
+    "update_ms": 0.8764999984123278,
+    "stable_4k_device_ms": 6.022200002917089,
+    "stable_4k_host_ms": 21.233700001175748
+   },
+   {
+    "update_ms": 0.8406000015384052,
+    "stable_4k_device_ms": 5.803100000775885,
+    "stable_4k_host_ms": 21.25770000202465
+   },
+   {
+    "update_ms": 0.8039000022108667,
+    "stable_4k_device_ms": 5.359500002668938,
+    "stable_4k_host_ms": 20.95530000224244
+   },
+   {
+    "update_ms": 0.8024999988265336,
+    "stable_4k_device_ms": 5.45599999895785,
+    "stable_4k_host_ms": 25.013300000864547
+   },
+   {
+    "update_ms": 1.0378000006312504,
+    "stable_4k_device_ms": 5.291699999361299,
+    "stable_4k_host_ms": 32.69880000152625
+   },
+   {
+    "update_ms": 0.7862999991630204,
+    "stable_4k_device_ms": 5.312199999025324,
+    "stable_4k_host_ms": 24.2575999982364
+   },
+   {
+    "update_ms": 0.7098999994923361,
+    "stable_4k_device_ms": 4.999700002372265,
+    "stable_4k_host_ms": 31.546700000035344
+   },
+   {
+    "update_ms": 0.7495999998354819,
+    "stable_4k_device_ms": 4.881900000327732,
+    "stable_4k_host_ms": 20.469200000661658
+   },
+   {
+    "update_ms": 0.7850000001781154,
+    "stable_4k_device_ms": 5.072500000096625,
+    "stable_4k_host_ms": 28.340800003206823
+   },
+   {
+    "update_ms": 0.6456000010075513,
+    "stable_4k_device_ms": 5.132199999934528,
+    "stable_4k_host_ms": 23.240499998792075
+   },
+   {
+    "update_ms": 0.6956999968679156,
+    "stable_4k_device_ms": 5.445099999633385,
+    "stable_4k_host_ms": 23.941999999806285
+   },
+   {
+    "update_ms": 0.7256000026245601,
+    "stable_4k_device_ms": 4.938899997796398,
+    "stable_4k_host_ms": 46.626999999716645
+   },
+   {
+    "update_ms": 0.6482999997388106,
+    "stable_4k_device_ms": 5.11729999925592,
+    "stable_4k_host_ms": 21.607599999697413
+   },
+   {
+    "update_ms": 0.6825999989814591,
+    "stable_4k_device_ms": 5.074999997304985,
+    "stable_4k_host_ms": 28.97300000040559
+   },
+   {
+    "update_ms": 0.6806000019423664,
+    "stable_4k_device_ms": 5.0229000007675495,
+    "stable_4k_host_ms": 23.165400001744274
+   },
+   {
+    "update_ms": 0.7351999993261416,
+    "stable_4k_device_ms": 5.134999999427237,
+    "stable_4k_host_ms": 28.10500000123284
+   },
+   {
+    "update_ms": 0.6708000000799075,
+    "stable_4k_device_ms": 5.109599998831982,
+    "stable_4k_host_ms": 23.08629999970435
+   },
+   {
+    "update_ms": 0.6627000002481509,
+    "stable_4k_device_ms": 5.021400000259746,
+    "stable_4k_host_ms": 21.30100000067614
+   },
+   {
+    "update_ms": 0.7189999996626284,
+    "stable_4k_device_ms": 5.697500000678701,
+    "stable_4k_host_ms": 21.25750000050175
+   },
+   {
+    "update_ms": 0.6619000014325138,
+    "stable_4k_device_ms": 5.389800000557443,
+    "stable_4k_host_ms": 22.241599999688333
+   },
+   {
+    "update_ms": 0.751499999751104,
+    "stable_4k_device_ms": 5.041399999754503,
+    "stable_4k_host_ms": 45.86329999801819
+   },
+   {
+    "update_ms": 0.6197000002430286,
+    "stable_4k_device_ms": 4.979999997885898,
+    "stable_4k_host_ms": 20.772300002136035
+   },
+   {
+    "update_ms": 0.8066999980655964,
+    "stable_4k_device_ms": 5.084000000351807,
+    "stable_4k_host_ms": 21.451799999340437
+   },
+   {
+    "update_ms": 0.6154999973659869,
+    "stable_4k_device_ms": 4.975299998477567,
+    "stable_4k_host_ms": 23.330399999395013
+   },
+   {
+    "update_ms": 0.6754000023647677,
+    "stable_4k_device_ms": 4.8986000001605134,
+    "stable_4k_host_ms": 23.937199999636505
+   },
+   {
+    "update_ms": 1.5348999986599665,
+    "stable_4k_device_ms": 5.38560000131838,
+    "stable_4k_host_ms": 45.790299998770934
+   },
+   {
+    "update_ms": 0.6710000016028062,
+    "stable_4k_device_ms": 4.893899997114204,
+    "stable_4k_host_ms": 23.221499999635853
+   },
+   {
+    "update_ms": 0.9581999984220602,
+    "stable_4k_device_ms": 5.443699999887031,
+    "stable_4k_host_ms": 29.733700001088437
+   },
+   {
+    "update_ms": 0.7279999990714714,
+    "stable_4k_device_ms": 4.91620000320836,
+    "stable_4k_host_ms": 24.626600003102794
+   },
+   {
+    "update_ms": 0.7638999995833728,
+    "stable_4k_device_ms": 4.882799999904819,
+    "stable_4k_host_ms": 22.008200001437217
+   },
+   {
+    "update_ms": 0.8433000002696645,
+    "stable_4k_device_ms": 4.893399996944936,
+    "stable_4k_host_ms": 22.114600000350038
+   }
+  ]
+ },
+ "torch": "2.13.0+cu130",
+ "gpu": "NVIDIA GeForce RTX 5070 Laptop GPU"
+}

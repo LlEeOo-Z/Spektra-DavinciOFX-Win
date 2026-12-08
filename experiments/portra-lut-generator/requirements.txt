@@ -1,0 +1,4 @@
+# CUDA build from the PyTorch cu130 wheel index, Python 3.13.
+torch==2.13.0+cu130
+numpy==2.5.2
+av==18.1.0
