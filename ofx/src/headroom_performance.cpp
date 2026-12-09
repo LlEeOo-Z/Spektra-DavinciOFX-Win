@@ -1,5 +1,6 @@
 // Opt-in 4K preview/full adapter measurement. Not a Resolve export benchmark.
 #include "engine_bridge.hpp"
+#include "ofx_timing.hpp"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -44,6 +45,8 @@ int main(int argc,char** argv) try {
         // does. Iteration zero contains startup and must be reported separately.
         const double time=iteration*4+(quality==RenderQuality::Preview?2:0)+(floating?1:0);
         RenderStats stats;
+        diagnostics::CallbackTiming timing(time);
+        timing.effect_lock_acquired();
         auto begin=std::chrono::steady_clock::now();
         uint64_t hash = 0;
         if (channels) {
@@ -57,6 +60,8 @@ int main(int argc,char** argv) try {
         convert_ofx_output_view(outrows.data(),view,inrows.data(),w,h);
         auto end=std::chrono::steady_clock::now();
         auto ms=[](auto a,auto b){return std::chrono::duration<double,std::milli>(b-a).count();};
+        timing.finish(w, h, quality, ms(begin,submit), ms(convert,end), stats,
+                      1, 0, quality==RenderQuality::Preview, false, true, 1, 1);
         uint64_t fingerprint = 0;
         if (verify) {
             const auto* data = reinterpret_cast<const unsigned char*>(output.data());

@@ -105,6 +105,7 @@ struct RenderStats {
     uint32_t engine_height = 0;
     uint64_t input_hash = 0;
     std::string progress_json;  // populated only with SPEKTRAFILM_NODE_TIMINGS=1
+    std::string memory_json;    // sampled only when OFX memory logging is enabled
 };
 
 // A borrowed native-tier frame backed by an independently owned spk_result.

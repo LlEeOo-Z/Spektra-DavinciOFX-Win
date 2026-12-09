@@ -81,6 +81,21 @@ These gaps can include pauses, host processing and scheduling.
 python ofx/tools/analyze_timing.py $env:SPEKTRALAB_OFX_TIMING_LOG --window-seconds 10
 ```
 
+For a separate memory diagnostic run, set `$env:SPEKTRALAB_OFX_MEMORY_LOG = '1'`
+before launching Resolve with callback logging enabled. The working engine
+is sampled at most once a second, after a completed render. Pass the companion
+file to the analyzer to match driver budget, estimated usage, plug-in
+allocations, and cumulative budget reclaims with the same callback.
+
+```powershell
+$csv = $env:SPEKTRALAB_OFX_TIMING_LOG
+python ofx/tools/analyze_timing.py $csv --window-seconds 10 --memory-log "$csv.memory.jsonl"
+```
+
+Use a fresh CSV path per process. The memory log samples the Vulkan device's
+heaps and the plug-in's process-local counters. Samples can miss a peak or a
+failed callback. Use an ordinary timing run for the export speed comparison.
+
 For an export regression check, give the analyzer two per-job logs and the
 allowed increase in callback time. This example allows a 5% increase.
 

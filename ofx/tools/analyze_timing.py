@@ -158,20 +158,51 @@ def read_csv(path):
         return list(csv.DictReader(source))
 
 
+def attach_memory_samples(report, rows, records):
+    by_run = {run["run_id"]: run for run in report}
+    origins = {}
+    callbacks = {}
+    for row in rows:
+        run = row["run_id"]
+        start = float(row["start_ms"])
+        origins[run] = min(start, origins.get(run, start))
+        callbacks[run, int(row["sequence"])] = row
+    for run in report:
+        run["memory_samples"] = []
+    for record in records:
+        run = record["run_id"]
+        row = callbacks.get((run, record["sequence"]))
+        if row is None:
+            continue
+        pool = record["report"]["pool"]
+        sample = {"sequence": record["sequence"], "timeline_frame": float(row["time"]),
+                  "offset_seconds": (float(row["end_ms"]) - origins[run]) / 1000,
+                  "quality": row["quality"], "callback_ms": float(row["callback_total_ms"]),
+                  "engine_ms": float(row["engine_ms"]),
+                  "idle_pool_bytes": pool["free_bytes"]}
+        sample.update({f"vulkan_{key}": pool[f"vulkan_{key}"] for key in (
+            "local_capacity_bytes", "local_budget_bytes", "local_usage_bytes", "local_allocated_bytes",
+            "local_limit_bytes", "budget_reclaims", "driver_budget")})
+        by_run[run]["memory_samples"].append(sample)
+    for run in report:
+        run["memory_samples"].sort(key=lambda sample: sample["offset_seconds"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_path")
     parser.add_argument("--window-seconds", type=float,
                         help="group callback costs by elapsed-time window and render quality")
     parser.add_argument("--baseline", metavar="CSV", help="compare matching full-resolution exports")
+    parser.add_argument("--memory-log", metavar="JSONL", help="attach sampled Vulkan memory to matching callbacks")
     parser.add_argument("--max-regression-percent", type=float,
                         help="fail if median or p95 callback time exceeds this increase")
     args = parser.parse_args()
     limit = args.max_regression_percent
     if limit is not None and (not args.baseline or not math.isfinite(limit) or limit < 0):
         parser.error("--max-regression-percent needs --baseline and a finite, nonnegative limit")
-    if args.baseline and args.window_seconds is not None:
-        parser.error("--window-seconds applies to single-log summaries")
+    if args.baseline and (args.window_seconds is not None or args.memory_log):
+        parser.error("--window-seconds and --memory-log apply to single-log summaries")
     try:
         rows = read_csv(args.csv_path)
         if args.baseline:
@@ -182,6 +213,9 @@ def main():
             print(json.dumps(report, ensure_ascii=False, indent=2))
             return 1 if report.get("passed") is False else 0
         report = summarize(rows, args.window_seconds)
+        if args.memory_log:
+            with open(args.memory_log, encoding="utf-8-sig") as source:
+                attach_memory_samples(report, rows, (json.loads(line) for line in source if line.strip()))
     except (KeyError, ValueError) as error:
         parser.error(str(error))
     if not report:

@@ -39,6 +39,14 @@ inline const char* timing_log_path() {
     return path && *path ? path : nullptr;
 }
 
+inline bool memory_logging_enabled() {
+    static const bool enabled = [] {
+        const char* value = std::getenv("SPEKTRALAB_OFX_MEMORY_LOG");
+        return timing_log_path() && value && std::string(value) == "1";
+    }();
+    return enabled;
+}
+
 inline std::mutex& timing_log_mutex() {
     static std::mutex value;
     return value;
@@ -104,6 +112,11 @@ public:
             << effect_lock_wait_ms_ << ',' << stats.engine_lock_wait_ms << ',' << fetch_ms << ','
             << interactive << ',' << draft << ',' << sequential << ',' << scale_x << ',' << scale_y << ','
             << stats.engine_width << ',' << stats.engine_height << '\n';
+        if (!stats.memory_json.empty()) {
+            std::ofstream memory(output_path + ".memory.jsonl", std::ios::app);
+            memory << "{\"run_id\":\"" << run_id() << "\",\"sequence\":" << sequence_
+                   << ",\"report\":" << stats.memory_json << "}\n";
+        }
     }
 
 private:

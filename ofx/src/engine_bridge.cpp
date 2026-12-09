@@ -1,4 +1,5 @@
 #include "engine_bridge.hpp"
+#include "ofx_timing.hpp"
 #include "../../engine/src/core/json.hpp"
 
 #include <spektrafilm/spk_engine.h>
@@ -66,6 +67,21 @@ namespace {
 std::mutex g_engine_mutex;
 spk_engine* g_engine = nullptr;
 std::string g_engine_resources;
+
+// Called under the OFX engine mutex, after the render and result ownership
+// updates. All instances share one engine and one sampling interval.
+void publish_render_stats(RenderStats* output, RenderStats& stats) {
+    if (!output) return;
+    if (diagnostics::memory_logging_enabled()) {
+        static auto next_sample = diagnostics::Clock::time_point::min();
+        const auto now = diagnostics::Clock::now();
+        if (now >= next_sample) {
+            next_sample = now + std::chrono::seconds(1);
+            stats.memory_json = spk_memory_report(g_engine);
+        }
+    }
+    *output = std::move(stats);
+}
 
 std::string engine_error(spk_engine* engine, const char* operation) {
     const char* detail = spk_last_error(engine);
@@ -829,7 +845,7 @@ RenderView Renderer::render_view(const float* pixels,
         local_stats.engine_width = cached.engine_width;
         local_stats.engine_height = cached.engine_height;
         local_stats.total_ms = elapsed(total_begin, Clock::now());
-        if (stats) *stats = local_stats;
+        publish_render_stats(stats, local_stats);
         return cached_view();
     }
 
@@ -946,7 +962,7 @@ RenderView Renderer::render_view(const float* pixels,
     rendered.floating = spk_float_result{};
     cached.valid = true;
     local_stats.total_ms = elapsed(total_begin, Clock::now());
-    if (stats) *stats = local_stats;
+    publish_render_stats(stats, local_stats);
     const RenderView view = cached_view();
     if ((!view.rgba16 && !view.rgb32) || view.row_stride_px < view.width) {
         throw std::runtime_error("completed render has an invalid RGBA16 view");

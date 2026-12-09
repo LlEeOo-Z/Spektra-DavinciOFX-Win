@@ -1,5 +1,5 @@
 import unittest
-from analyze_timing import (STAGES, compare_full_render, interval_summary, summarize,
+from analyze_timing import (STAGES, attach_memory_samples, compare_full_render, interval_summary, summarize,
                             within_regression_limit)
 
 
@@ -14,6 +14,23 @@ def export_sample(run, frame, ms=50, **fields):
 
 
 class TimingTests(unittest.TestCase):
+    def test_memory_pairs_by_run_and_sequence(self):
+        row = export_sample("a", 60, sequence="7", start_ms="100", end_ms="150")
+        pool = dict.fromkeys(("vulkan_local_capacity_bytes", "vulkan_local_budget_bytes",
+                              "vulkan_local_usage_bytes", "vulkan_local_allocated_bytes",
+                              "vulkan_local_limit_bytes", "vulkan_budget_reclaims",
+                              "vulkan_driver_budget", "free_bytes"), 0)
+        pool.update(vulkan_budget_reclaims=2, vulkan_driver_budget=True)
+        records = [dict(run_id=run, sequence=seq, report={"pool": pool})
+                   for run, seq in (("b", 7), ("a", 6), ("a", 7))]
+        report = [{"run_id": "a"}]
+        attach_memory_samples(report, [row], records)
+        samples = report[0]["memory_samples"]
+        self.assertEqual(len(samples), 1)
+        self.assertEqual(samples[0]["offset_seconds"], 0.05)
+        self.assertEqual(samples[0]["vulkan_budget_reclaims"], 2)
+        self.assertEqual(samples[0]["callback_ms"], 50)
+
     def test_overlaps_are_not_double_counted(self):
         self.assertEqual(interval_summary([(0, 10), (2, 4), (8, 15), (20, 25)]),
                          {"occupied_ms": 20, "max_overlapping_callbacks": 2})
