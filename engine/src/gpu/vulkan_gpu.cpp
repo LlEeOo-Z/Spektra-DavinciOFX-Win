@@ -185,6 +185,7 @@ constexpr KernelSpec kKernels[] = {
     {"spk_edr", 5, kWorkgroup},
     {"spk_cctf_decode", 3, kWorkgroup},
     {"spk_zoom_bilinear_mirror", 3, kWorkgroup},
+    {"spk_tier_downscale", 4, kWorkgroup},
     {"spk_geometry_resample_df", 4, kWorkgroup},
     {"spk_lut3d_trilinear", 6, kWorkgroup},
     {"spk_di_normalise", 5, kWorkgroup},

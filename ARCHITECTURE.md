@@ -48,6 +48,12 @@ batches and synchronizes when a consumer needs their results. The time for one
 OFX call includes staging and readback. Resolve decoding, timeline processing
 and output encoding contribute separately to export time.
 
+For reductions of 2× to 7× along both axes, Vulkan's tier downscale stores only
+the vertically filtered rows needed by bilinear sampling. The final pass
+evaluates the horizontal filter at the sampled columns and interpolates them.
+This applies to the preview and automatic exposure meter. Full-resolution
+film and print processing still run at the original resolution.
+
 The [OFX guide](ofx/README.md) gives the clean-build commands. See
 [Windows coverage](engine/WINDOWS_FEATURE_COVERAGE.md) for exercised engine
 features, and the [OFX handoff](docs/PROJECT-HANDOFF.zh-CN.md) for plug-in

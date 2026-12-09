@@ -172,6 +172,79 @@ bool check_fir_boundaries(spk::gpu::Gpu* gpu, std::string& error) {
     return true;
 }
 
+bool check_compact_downscale(spk::gpu::Gpu* gpu, std::string& error) {
+    using spk::gpu::Arg;
+    // Include singleton outputs, repeated reflection beyond the source edge,
+    // odd dimensions, and a noninteger scale along each axis.
+    const uint32_t shapes[][4] = {{2, 2, 1, 1}, {7, 7, 1, 1}, {17, 95, 7, 23},
+                                  {47, 82, 23, 40}, {53, 39, 9, 6},
+                                  {128, 257, 32, 80}, {257, 128, 80, 32}};
+    const float ones[3] = {1.0f, 1.0f, 1.0f};
+    const auto mix = gpu->upload(ones, sizeof ones, error);
+    if (!mix) return false;
+    for (const auto& shape : shapes) {
+        const uint32_t height = shape[0], width = shape[1], oh = shape[2], ow = shape[3];
+        const size_t source_pixels = size_t(height) * width;
+        const size_t output_pixels = size_t(oh) * ow;
+        std::vector<float> input(source_pixels * 3);
+        for (size_t i = 0; i < input.size(); ++i) {
+            const int value = int((uint32_t(i) * 0x9e3779b9u) >> 21) - 512;
+            input[i] = i % 19 == 0 ? -0.0f : float(value) / 311.0f;
+        }
+        const auto source = gpu->upload(input.data(), input.size() * sizeof(float), error);
+        if (!source) return false;
+        auto full_plane = source;
+        uint32_t radii[2]{};
+        std::vector<float> compact_weights;
+        for (uint32_t axis = 0; axis < 2; ++axis) {
+            spk::Vec weights;
+            const double sigma = (double(shape[axis]) / double(shape[axis + 2]) - 1.0) / 2.0;
+            radii[axis] = uint32_t(spk::gaussian_kernel_1d(sigma, 4.0, weights));
+            for (double weight : weights) compact_weights.push_back(float(weight));
+            std::vector<float> rgb_weights;
+            for (int c = 0; c < 3; ++c)
+                for (double weight : weights) rgb_weights.push_back(float(weight));
+            const auto w = gpu->upload(rgb_weights.data(), rgb_weights.size() * sizeof(float), error);
+            auto blurred = gpu->alloc(input.size() * sizeof(float), error);
+            const uint32_t meta[6] = {height, width, radii[axis], axis, 0u, 1u};
+            if (!w || !blurred || !gpu->dispatch("spk_sep_fir_acc", {Arg::buf(full_plane), Arg::buf(w),
+                    Arg::buf(full_plane), Arg::buf(mix), Arg::inline_bytes(meta, 6), Arg::buf(blurred)},
+                    source_pixels, error)) return false;
+            full_plane = std::move(blurred);
+        }
+        const size_t output_bytes = output_pixels * 3 * sizeof(float);
+        const auto reference = gpu->alloc(output_bytes, error);
+        if (!reference || !gpu->dispatch("spk_zoom_bilinear_mirror", {Arg::buf(full_plane),
+                Arg::inline_bytes(shape, 4), Arg::buf(reference)}, output_pixels, error)) return false;
+
+        const size_t row_pixels = size_t(oh) * 2 * width;
+        const auto rows = gpu->alloc(row_pixels * 3 * sizeof(float), error);
+        const auto actual = gpu->alloc(output_bytes, error);
+        const auto w = gpu->upload(compact_weights.data(), compact_weights.size() * sizeof(float), error);
+        uint32_t meta[7] = {height, width, oh, ow, radii[0], radii[1], 0u};
+        if (!rows || !actual || !w || !gpu->dispatch("spk_tier_downscale", {Arg::buf(source),
+                Arg::buf(w), Arg::inline_bytes(meta, 7), Arg::buf(rows)}, row_pixels, error)) return false;
+        meta[6] = 1u;
+        if (!gpu->dispatch("spk_tier_downscale", {Arg::buf(rows), Arg::buf(w),
+                Arg::inline_bytes(meta, 7), Arg::buf(actual)}, output_pixels, error)) return false;
+        std::vector<float> want(output_pixels * 3), got(want.size());
+        if (!gpu->read(reference.get(), 0, want.data(), output_bytes, error) ||
+            !gpu->read(actual.get(), 0, got.data(), output_bytes, error))
+            return false;
+        for (size_t i = 0; i < want.size(); ++i) {
+            if (std::bit_cast<uint32_t>(want[i]) == std::bit_cast<uint32_t>(got[i])) continue;
+            char detail[256];
+            std::snprintf(detail, sizeof detail, "%ux%u -> %ux%u sample %zu: want %.9g, got %.9g",
+                width, height, ow, oh, i, double(want[i]), double(got[i]));
+            error = detail;
+            return false;
+        }
+    }
+    std::printf("compact tier downscale: %zu comparisons against full-plane FIR and bilinear passes\n",
+                std::size(shapes));
+    return true;
+}
+
 // Independent float64 state recurrence, without copying the shader's
 // double-float arithmetic. The forward plane is rounded to float32, as the
 // public image contract and Metal kernel require, while state stays float64.
@@ -356,6 +429,12 @@ int main(int argc, char** argv) {
     }
     if (!check_fir_boundaries(gpu, error)) {
         std::fprintf(stderr, "FIR boundary oracle: %s\n", error.c_str());
+        delete gpu;
+        return 1;
+    }
+
+    if (!check_compact_downscale(gpu, error)) {
+        std::fprintf(stderr, "compact tier downscale: %s\n", error.c_str());
         delete gpu;
         return 1;
     }

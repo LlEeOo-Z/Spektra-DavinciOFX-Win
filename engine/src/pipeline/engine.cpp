@@ -493,6 +493,41 @@ struct spk_engine {
 
 namespace {
 
+#ifndef __APPLE__
+// At a reduction of at least 2x only two source rows and columns per output
+// pixel contribute to bilinear sampling. Keep the vertical intermediates for
+// those rows, and evaluate the horizontal filter at the sampled columns.
+bool downscale_compact(gpu::Gpu* gpu, const Image& src, uint32_t oh, uint32_t ow,
+                       const double factors[2], Image& out, std::string& error) {
+    Vec vertical_weights, horizontal_weights;
+    const size_t ry = gaussian_kernel_1d((factors[0] - 1.0) / 2.0, 4.0, vertical_weights);
+    const size_t rx = gaussian_kernel_1d((factors[1] - 1.0) / 2.0, 4.0, horizontal_weights);
+    std::vector<float> weights;
+    weights.reserve(vertical_weights.size() + horizontal_weights.size());
+    for (double weight : vertical_weights) weights.push_back(float(weight));
+    for (double weight : horizontal_weights) weights.push_back(float(weight));
+    const auto table = gpu->upload(weights.data(), weights.size() * sizeof(float), error);
+    if (!table) return false;
+
+    Image rows;
+    rows.h = 2 * oh; rows.w = src.w; rows.c = 3;
+    rows.buf = gpu->alloc(rows.bytes(), error);
+    if (!rows.buf) return false;
+    out.h = oh; out.w = ow; out.c = 3;
+    out.buf = gpu->alloc(out.bytes(), error);
+    if (!out.buf) return false;
+
+    uint32_t meta[7] = {src.h, src.w, oh, ow, uint32_t(ry), uint32_t(rx), 0u};
+    if (!gpu->dispatch("spk_tier_downscale", {gpu::Arg::buf(src.buf), gpu::Arg::buf(table),
+                           gpu::Arg::inline_bytes(meta, 7), gpu::Arg::buf(rows.buf)},
+                       rows.pixels(), error)) return false;
+    meta[6] = 1u;
+    return gpu->dispatch("spk_tier_downscale", {gpu::Arg::buf(rows.buf), gpu::Arg::buf(table),
+                             gpu::Arg::inline_bytes(meta, 7), gpu::Arg::buf(out.buf)},
+                         out.pixels(), error);
+}
+#endif
+
 // The tier downscale: `utils/preview.resize_for_preview` on device, i.e.
 // skimage's anti-aliased `resize(order=1)` with its exact parameters -- a
 // separable Gaussian prefilter with sigma = max(0, (factor - 1) / 2) per axis,
@@ -507,6 +542,12 @@ bool downscale(gpu::Gpu* gpu, const Image& src, uint32_t max_size, Image& out, s
     const uint32_t ow = std::max(1u, uint32_t(double(src.w) * scale));
     const double factors[2] = {double(src.h) / double(oh), double(src.w) / double(ow)};
 
+#ifndef __APPLE__
+    // Bound filter width so the gather stays cheaper than the full image pass.
+    if (factors[0] >= 2.0 && factors[1] >= 2.0 && factors[0] <= 7.0 && factors[1] <= 7.0) {
+        return downscale_compact(gpu, src, oh, ow, factors, out, error);
+    }
+#endif
     Image cur = src;
     for (int axis = 0; axis < 2; ++axis) {
         const double sigma = std::max(0.0, (factors[axis] - 1.0) / 2.0);

@@ -51,7 +51,7 @@ and the [project log](PLAN.md) for remaining host validation.
 
 ## GPU memory and Resolve performance
 
-OFX 0.18 follows the selected Vulkan device's available budget. The Memory
+OFX 0.18 and later follow the selected Vulkan device's available budget. The Memory
 and GPU preferences item **Limit Resolve Memory Usage to** controls system
 RAM. The Resolve scripting API and the OFX interfaces used here expose no
 separate numeric VRAM cap to this plug-in. The process can apply a lower

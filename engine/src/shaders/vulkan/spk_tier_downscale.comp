@@ -1,0 +1,77 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "spk_resample_axis.glsl"
+
+layout(local_size_x = 256) in;
+layout(std430, binding = 0) readonly buffer Input { float input_data[]; };
+layout(std430, binding = 1) readonly buffer Weights { float weights[]; };
+layout(std430, binding = 2) readonly buffer Meta { uint meta[]; };
+layout(std430, binding = 3) writeonly buffer Output { float output_data[]; };
+
+uint mirror(int index, uint length) {
+    if (index >= 0 && uint(index) < length) return uint(index);
+    if (length == 1u) return 0u;
+    uint period = 2u * (length - 1u);
+    uint folded = uint(abs(index)) % period;
+    return folded >= length ? period - folded : folded;
+}
+
+vec3 load_rgb(uint i) {
+    return vec3(input_data[3u * i], input_data[3u * i + 1u], input_data[3u * i + 2u]);
+}
+
+void store_rgb(uint i, vec3 rgb) {
+    output_data[3u * i] = rgb.x;
+    output_data[3u * i + 1u] = rgb.y;
+    output_data[3u * i + 2u] = rgb.z;
+}
+
+vec3 horizontal(uint row, uint x, uint width, int radius, uint offset) {
+    vec3 sum = vec3(0.0);
+    for (int k = -radius; k <= radius; ++k) {
+        uint sx = mirror(int(x) + k, width);
+        sum += load_rgb(row * width + sx) * weights[offset + uint(k + radius)];
+    }
+    return sum;
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.y * gl_NumWorkGroups.x * gl_WorkGroupSize.x
+        + gl_GlobalInvocationID.x;
+    uint height = meta[0], width = meta[1], out_height = meta[2], out_width = meta[3];
+    int ry = int(meta[4]), rx = int(meta[5]);
+    if (meta[6] == 0u) {
+        // Store only the two vertically filtered source rows for each output
+        // row. At ratios of at least 2 each pair is disjoint from its neighbor.
+        if (i >= 2u * out_height * width) return;
+        uint row = i / width, x = i % width;
+        uint ya, yb;
+        float unused;
+        sample_axis(row / 2u, height, out_height, ya, yb, unused);
+        uint y = (row & 1u) == 0u ? ya : yb;
+        vec3 sum = vec3(0.0);
+        for (int k = -ry; k <= ry; ++k) {
+            uint sy = mirror(int(y) + k, height);
+            sum += load_rgb(sy * width + x) * weights[uint(k + ry)];
+        }
+        store_rgb(i, sum);
+        return;
+    }
+
+    if (i >= out_height * out_width) return;
+    uint y = i / out_width, x = i % out_width;
+    uint ya, yb, xa, xb;
+    float ty, tx;
+    sample_axis(y, height, out_height, ya, yb, ty);
+    sample_axis(x, width, out_width, xa, xb, tx);
+    uint row = 2u * y;
+    uint offset = uint(2 * ry + 1);
+    vec3 a = horizontal(row, xa, width, rx, offset);
+    vec3 b = horizontal(row, xb, width, rx, offset);
+    vec3 d = horizontal(row + 1u, xa, width, rx, offset);
+    vec3 e = horizontal(row + 1u, xb, width, rx, offset);
+    precise vec3 top = a + tx * (b - a);
+    precise vec3 bottom = d + tx * (e - d);
+    precise vec3 rgb = top + ty * (bottom - top);
+    store_rgb(i, rgb);
+}

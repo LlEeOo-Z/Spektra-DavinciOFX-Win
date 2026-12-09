@@ -28,11 +28,11 @@ def main():
     item = plugin.OfxGetPlugin(0).contents
     actual = (item.pluginApi, item.apiVersion, item.pluginIdentifier,
               item.pluginVersionMajor, item.pluginVersionMinor)
-    expected = (b"OfxImageEffectPluginAPI", 1, b"com.spektralab.ofx.film", 0, 18)
+    expected = (b"OfxImageEffectPluginAPI", 1, b"com.spektralab.ofx.film", 0, 19)
     if actual != expected:
         raise RuntimeError(f"OFX identity/version mismatch: {actual!r}")
     print("OFX load OK: count=1, api=OfxImageEffectPluginAPI v1, "
-          "id=com.spektralab.ofx.film, version=0.18")
+          "id=com.spektralab.ofx.film, version=0.19")
 
 
 if __name__ == "__main__":
