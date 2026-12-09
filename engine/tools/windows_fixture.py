@@ -244,8 +244,10 @@ def run_fixture(driver: Path, resources: Path, fixture_dir: Path, output_dir: Pa
         expected_backend = "native-metal" if metal_reference else "native-vulkan"
         require(backend.get("render_core") == expected_backend,
                 f"expected {expected_backend}, got {backend.get('render_core')!r}")
+        build_info = report.get("environment", {}).get("build_info")
         if metal_reference:
-            require(bool(report.get("build_info")), "Metal reference lacks engine build information")
+            require(isinstance(build_info, str) and bool(build_info.strip()),
+                    "Metal reference lacks engine build information")
         require(resource_snapshot(resources) == snapshot, "resources changed during execution")
         require(all(sha256_file(Path(path)) == digest for path, digest in binary_hashes.items()),
                 "driver or library changed during execution")
@@ -268,7 +270,7 @@ def run_fixture(driver: Path, resources: Path, fixture_dir: Path, output_dir: Pa
                 "reference_sha256": "", "reference_version": "", "producer": "", "reference_backend": ""}
     if metal_reference:
         if record["status"] == "rendered":
-            template.update(reference_sha256=record["output"]["sha256"], reference_version=report["build_info"],
+            template.update(reference_sha256=record["output"]["sha256"], reference_version=build_info,
                             producer=producer, reference_backend="native-metal")
             write_json(template_path, template)
     else:

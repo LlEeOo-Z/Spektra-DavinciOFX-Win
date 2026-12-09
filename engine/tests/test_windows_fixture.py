@@ -82,7 +82,7 @@ class FixtureTests(unittest.TestCase):
             path = Path(argv[7])
             report = wf.read_json(path)
             report["capabilities"]["backend"]["render_core"] = "native-metal"
-            report["build_info"] = "fixture Metal build"
+            report["environment"] = {"build_info": "fixture Metal build"}
             wf.write_json(path, report)
             return completed
 
