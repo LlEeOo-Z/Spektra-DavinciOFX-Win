@@ -74,7 +74,8 @@ jobs:
         if: matrix.component == 'Qt'
         shell: pwsh
         run: |
-          ./windows_UI/setup-qt.ps1 -DependencyDirectory build/deps
+          $sevenZip = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          ./windows_UI/setup-qt.ps1 -DependencyDirectory build/deps -SevenZip $sevenZip
           ./engine/setup-libraw.ps1 -DependencyDirectory build/deps
 
       - name: Build the Qt editor and run export and edit-store checks

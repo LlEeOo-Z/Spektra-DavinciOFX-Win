@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$DependencyDirectory = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'deps'),
+    [string]$SevenZip,
     [switch]$VerifyOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -15,7 +16,12 @@ $licenseManifest = Join-Path $PSScriptRoot 'dependencies/qt-licenses.json'
 $packages = (Get-Content -LiteralPath $packageManifest -Raw | ConvertFrom-Json).packages
 $notices = Get-Content -LiteralPath $licenseManifest -Raw | ConvertFrom-Json
 $tar = Join-Path $env:WINDIR 'System32/tar.exe'
-if (-not (Test-Path -LiteralPath $tar)) { throw 'Windows bsdtar with .7z support is required.' }
+if (-not $VerifyOnly) {
+    $extractor = if ($SevenZip) { $SevenZip } else { $tar }
+    if (-not (Test-Path -LiteralPath $extractor -PathType Leaf)) {
+        throw 'Windows bsdtar with .7z support or a -SevenZip executable is required.'
+    }
+}
 function Confirm-Hash([string]$Path, [string]$Expected) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
     if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Expected) {
@@ -42,14 +48,26 @@ foreach ($package in $packages) {
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
     # Check all archive paths before extraction, including Windows drive and
     # parent-directory syntax. Packages themselves have pinned hashes above.
-    $entries = & $tar -tf $archive
-    if ($LASTEXITCODE -ne 0) { throw "Cannot list archive: $archive" }
+    if ($SevenZip) {
+        $listing = & $extractor l -ba -slt -- $archive
+        if ($LASTEXITCODE -ne 0) { throw "Cannot list archive: $archive" }
+        $entries = @($listing | Where-Object { $_.StartsWith('Path = ') } |
+            ForEach-Object { $_.Substring(7) })
+    } else {
+        $entries = @(& $extractor -tf $archive)
+        if ($LASTEXITCODE -ne 0) { throw "Cannot list archive: $archive" }
+    }
+    if ($entries.Count -eq 0) { throw "Archive has no paths: $archive" }
     foreach ($entry in $entries) {
         if ([IO.Path]::IsPathRooted($entry) -or $entry -match '(^|[/\\])\.\.([/\\]|$)' -or $entry -match ':') {
             throw "Unsafe archive entry: $entry"
         }
     }
-    & $tar -xf $archive -C $destination
+    if ($SevenZip) {
+        & $extractor x -y "-o$destination" -- $archive
+    } else {
+        & $extractor -xf $archive -C $destination
+    }
     if ($LASTEXITCODE -ne 0) { throw "Extraction failed: $archive" }
 }
 foreach ($notice in $notices) {
