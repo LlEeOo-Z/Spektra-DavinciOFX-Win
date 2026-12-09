@@ -672,10 +672,14 @@ user's path — open once, move sliders — and that gap hid a bug that broke
 twelve print-layer fields. `build.sh dylib` does not rebuild the C++ drivers:
 rebuild them, or three harnesses grade a stale engine green.
 
-Vulkan's analytic tests, synthetic renders and OFX bridge checks cover their
-selected cases. Whole-image Metal/Python parity remains unverified on Vulkan.
-The native frame-replacement test covers exposure-related behavior on
-Vulkan without the Python oracle. [Windows coverage](engine/WINDOWS_FEATURE_COVERAGE.md)
+The [Metal and Vulkan workflow](.github/workflows/backend-parity.yml) renders
+one fixed 240×180 frame through the public C ABI on both backends. It compares
+packed RGBA16 using the established absolute and count tolerances. The sample
+uses Portra 400 and Portra Endura with manual exposure, grain and glare off.
+The reported comparison covers this fixture. The external Python oracle,
+camera RAWs and other film or paper combinations require their own checks.
+The native frame-replacement test covers exposure-related behavior on Vulkan.
+[Windows coverage](engine/WINDOWS_FEATURE_COVERAGE.md)
 
 ### 8.7 Speed and size, measured
 

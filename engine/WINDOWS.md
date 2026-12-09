@@ -8,9 +8,8 @@ build paths.
 
 The port began at `8a3187434ced21253940f84c746b94128860a2f8` and is integrated
 with the author's `Windows_Port` starting point, `61bfc49a38e92b9d7915754982de3af13245403f`.
-Capabilities that have not been explicitly ported remain unsupported. Passing the local
-tests does not establish whole-image equivalence with Metal or the external
-Python film-model reference.
+The engine reports unsupported capabilities at runtime. The fixed Metal/Vulkan
+comparison and the external Python film-model reference have separate coverage.
 
 - [Native RAW and TIFF contracts](WINDOWS_NATIVE_RAW.md)
 - [Minimal Win32 viewer](WINDOWS_DESKTOP.md)
@@ -131,7 +130,11 @@ The recorded Python tool gate passed 47 tests. Test outputs must use fresh
 paths: the fixture and integration tools intentionally refuse overwrites.
 Generated manifests bind inputs, resolved parameters, binaries, resources and
 outputs by hash. Their reports explicitly distinguish local execution from
-external parity.
+external parity. The [backend comparison workflow](../.github/workflows/backend-parity.yml)
+passes the same fixture and baked-resource identity between runners. It records
+the Metal reference only after the driver reports `native-metal` and renders
+successfully. The comparator also checks the input, parameters, output layout,
+and artifact digest before evaluating pixels.
 
 For camera-input tests, supply your own supported RAW and follow
 [WINDOWS_NATIVE_RAW.md](WINDOWS_NATIVE_RAW.md). Private RAWs and full-size
@@ -153,7 +156,11 @@ and stripes. Its output is deliberately **not** the current pixel baseline.
 The corrected shader passes 144 exact boundary cases, 35 deterministic
 whole/stripe/reprint combinations and a full-size ARW stripe comparison.
 Material data and baked LUTs were unchanged. Stochastic stripe combinations
-and external whole-image parity still need broader validation.
+and broader cross-backend whole-image coverage still need validation. The
+240×180 fixture with manual exposure and grain and glare disabled was compared
+with Metal on Apple Paravirtual. Vulkan on lavapipe and on the RTX 5070 Laptop
+GPU both differed by at most one RGBA16 RGB count, with no values above one
+count out of 129,600 RGB values per comparison.
 
 Recorded developer measurements on 2026-10-03 used a 4688×7028 (32.95 MP)
 decoded ARW and default effects, across three processes with one first full

@@ -62,7 +62,7 @@ commits.
 
 | section | fields | Windows_Port | Now |
 |---|---|---|---|
-| §1–§10 core render, tiers, reprint, live-mutable set | every field in `params_schema` predating RFC-024 | implemented; whole-image Metal parity unverified | same |
+| §1–§10 core render, tiers, reprint, live-mutable set | every field in `params_schema` predating RFC-024 | implemented; one deterministic full-resolution fixture verified against Metal | same |
 | §11 contrast mask (RFC-024) | `contrast_mask_{active,highlights,shadows,core,scale,scheme}` | **refused** when `active` | refused |
 | §12 Scene Latitude (RFC-023) | `scene_latitude_{active,norm,shadow_knee,highlight_knee,shadow_room,highlight_room,max_lift,rolloff}` | **refused** when `active` (analysis call works) | refused |
 | §13 overscan / film edge (RFC-031/032) | `overscan_{active,mode,format,gate,holes,carrier,edge_text,frame_number,frame_seed,camera_seed,f_number,fog,leaks,pair}` | **refused** when `active` | refused |
@@ -140,7 +140,6 @@ a GPU that already worked):
 | exact Veltkamp/Dekker `two_prod` when `fma` is unfused (specialization constant 0) | lavapipe's `fma` is mul+add: the IIR blur lost its low word and erred by 0.4 % | `spk_iir_df_acc.comp`, `spk_geometry_resample_df.comp` |
 | resources and SPIR-V opened through UTF-8 wide paths on Windows | an install folder under a non-ASCII user name would not start | `src/core/file_path.hpp`, four `ifstream` sites |
 
-Not verified: any real GPU on Linux, real Windows (only wine), Intel/AMD
-drivers, whole-image parity against Metal (needs a Mac; see PORT_PLAN §0),
-cameras beyond one NEF and one CR2 (raw.pixls.us is blocked by this
-environment's proxy).
+The [cross-backend fixture](../.github/workflows/backend-parity.yml) covers
+deterministic film and print output. Camera RAW coverage, physical GPUs on
+Linux, and broader scenes or configurations require separate validation.

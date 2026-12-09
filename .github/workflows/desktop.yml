@@ -14,9 +14,9 @@
 #                         the installed host asked `hello` on a real Windows.
 #
 # What a hosted runner cannot tell us: anything about a real GPU (no Vulkan
-# driver on the Windows runner, lavapipe on Linux), whole-image parity with
-# Metal (needs a Mac and the Python oracle), or camera RAWs (the fixtures are
+# driver on the Windows runner, lavapipe on Linux) or camera RAWs (the fixtures are
 # not in this repository; the smoke test synthesises its own PNG and TIFF).
+# backend-parity.yml covers a separate deterministic Metal and Vulkan fixture.
 # engine/LINUX_WINDOWS.md and engine/PORT_COVERAGE.md say what was verified
 # by hand beyond this.
 
