@@ -67,6 +67,33 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(result["verification"], "unverified")
         return result
 
+    def test_metal_reference_requires_metal_from_the_driver(self):
+        library = self.driver.parent / "libspektrafilm_engine.dylib"
+        library.write_bytes(b"test library, never loaded")
+        rejected = self.root / "rejected"
+        with mock.patch.object(wf.subprocess, "run", side_effect=self.fake_driver):
+            record = wf.run_fixture(self.driver, self.resources, self.fixture, rejected,
+                                    library=library, metal_reference=True)
+        self.assertIn("expected native-metal", record["error"])
+        self.assertFalse((rejected / "reference-metadata.json").exists())
+
+        def fake_metal_driver(argv, **kwargs):
+            completed = self.fake_driver(argv, **kwargs)
+            path = Path(argv[7])
+            report = wf.read_json(path)
+            report["capabilities"]["backend"]["render_core"] = "native-metal"
+            report["build_info"] = "fixture Metal build"
+            wf.write_json(path, report)
+            return completed
+
+        with mock.patch.object(wf.subprocess, "run", side_effect=fake_metal_driver):
+            record = wf.run_fixture(self.driver, self.resources, self.fixture, self.output_dir,
+                                    library=library, metal_reference=True)
+        self.assertEqual(record["status"], "rendered")
+        meta = wf.read_json(self.output_dir / "reference-metadata.json")
+        self.assertEqual(meta["reference_backend"], "native-metal")
+        self.assertEqual(meta["reference_sha256"], record["output"]["sha256"])
+
     def reference(self, pixels=None, extension=".npy"):
         path = self.root / ("separate_unit_test_reference" + extension)
         if pixels is None:

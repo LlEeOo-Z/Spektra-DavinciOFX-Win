@@ -194,21 +194,24 @@ def validate_driver_report(report: dict, manifest: dict, params: dict, output: P
     read_rgba16(output, contract["width"], contract["height"])
 
 
-def run_fixture(driver: Path, resources: Path, fixture_dir: Path, output_dir: Path) -> dict:
+def run_fixture(driver: Path, resources: Path, fixture_dir: Path, output_dir: Path,
+                *, library: Path | None = None, metal_reference: bool = False) -> dict:
     driver, resources, fixture_dir, output_dir = (p.resolve() for p in
                                                  (driver, resources, fixture_dir, output_dir))
     manifest, params = validate_fixture(fixture_dir)
     require(driver.is_file(), f"driver does not exist: {driver}")
-    dll = driver.parent / "spektrafilm_engine.dll"
-    require(dll.is_file(), f"driver DLL must be beside executable: {dll}")
+    library = library.resolve() if library is not None else driver.parent / "spektrafilm_engine.dll"
+    require(library.is_file() and library.parent == driver.parent,
+            f"driver library must be beside executable: {library}")
     snapshot = resource_snapshot(resources)
     prior = manifest.get("resource_contract", {}).get("baked_sha256")
     require(prior is None or prior == snapshot["baked_sha256"],
             "fixture was already associated with different baked resources; generate a new fixture")
     protected = [fixture_dir / name for name in ("input.f32", "params.json", "manifest.json")]
-    protected += [driver, dll, *[resources / name for name in snapshot["files"]]]
+    protected += [driver, library, *[resources / name for name in snapshot["files"]]]
     output, report_path, run_path, template_path = (output_dir / name for name in
-        ("output.rgba16", "render.json", "run.json", "reference-metadata.template.json"))
+        ("output.rgba16", "render.json", "run.json",
+         "reference-metadata.json" if metal_reference else "reference-metadata.template.json"))
     for path in (output, report_path, run_path, template_path):
         protect_output(path, protected)
         require(not path.exists(), f"output already exists; use a new run directory: {path}")
@@ -219,8 +222,9 @@ def run_fixture(driver: Path, resources: Path, fixture_dir: Path, output_dir: Pa
     inp = manifest["input"]
     argv = [str(driver), str(resources), str(fixture_dir / "input.f32"), str(inp["width"]),
             str(inp["height"]), str(fixture_dir / "params.json"), str(output), str(report_path)]
-    binary_hashes = {str(path): sha256_file(path) for path in [driver, *sorted(driver.parent.glob("*.dll"))]}
-    record = {"format_version": 1, "producer": PRODUCER, "status": "failed",
+    binary_hashes = {str(path): sha256_file(path) for path in {driver, library, *driver.parent.glob("*.dll")}}
+    producer = "spektralab_metal_fixture_driver" if metal_reference else PRODUCER
+    record = {"format_version": 1, "producer": producer, "status": "failed",
               "verification": "unverified", "fixture_dir": str(fixture_dir),
               "input_sha256": inp["sha256"], "params_sha256": manifest["params"]["sha256"],
               "command": argv, "binaries_sha256": binary_hashes, "resources": snapshot,
@@ -236,14 +240,20 @@ def run_fixture(driver: Path, resources: Path, fixture_dir: Path, output_dir: Pa
         require(completed.returncode == 0,
                 f"driver exited with code {completed.returncode}: {report.get('error') or completed.stderr.strip()}")
         validate_driver_report(report, manifest, params, output)
+        backend = report.get("capabilities", {}).get("backend", {})
+        expected_backend = "native-metal" if metal_reference else "native-vulkan"
+        require(backend.get("render_core") == expected_backend,
+                f"expected {expected_backend}, got {backend.get('render_core')!r}")
+        if metal_reference:
+            require(bool(report.get("build_info")), "Metal reference lacks engine build information")
         require(resource_snapshot(resources) == snapshot, "resources changed during execution")
         require(all(sha256_file(Path(path)) == digest for path, digest in binary_hashes.items()),
-                "driver or DLL changed during execution")
+                "driver or library changed during execution")
         validate_fixture(fixture_dir)
         record.update(status="rendered", output={"path": str(output), "sha256": sha256_file(output),
                                                  "byte_count": output.stat().st_size},
                       driver_report={"path": str(report_path), "sha256": sha256_file(report_path)},
-                      backend=report.get("capabilities", {}).get("backend", {}))
+                      backend=backend)
     except (FixtureError, OSError) as exc:
         record["error"] = str(exc)
     write_json(run_path, record)
@@ -256,7 +266,13 @@ def run_fixture(driver: Path, resources: Path, fixture_dir: Path, output_dir: Pa
                 "output_color_space": manifest["output_contract"]["color_space"],
                 "output_transfer": manifest["output_contract"]["transfer"],
                 "reference_sha256": "", "reference_version": "", "producer": "", "reference_backend": ""}
-    write_json(template_path, template)
+    if metal_reference:
+        if record["status"] == "rendered":
+            template.update(reference_sha256=record["output"]["sha256"], reference_version=report["build_info"],
+                            producer=producer, reference_backend="native-metal")
+            write_json(template_path, template)
+    else:
+        write_json(template_path, template)
     return record
 
 
@@ -355,9 +371,11 @@ def main(argv: list[str] | None = None) -> int:
     generate = commands.add_parser("generate", help="write deterministic already-decoded RGB float32 pixels")
     generate.add_argument("--output-dir", type=Path, required=True)
     generate.add_argument("--size", type=int, default=180, help="height in pixels; width is floor(height * 4/3)")
-    run = commands.add_parser("run", help="execute the DLL-backed driver; parity remains unverified")
+    run = commands.add_parser("run", help="execute a C ABI fixture driver; parity remains unverified")
     for name in ("driver", "resources", "fixture-dir", "output-dir"):
         run.add_argument(f"--{name}", type=Path, required=True)
+    run.add_argument("--library", type=Path, help="C ABI library beside the driver executable")
+    run.add_argument("--metal-reference", action="store_true", help="record a verified Metal backend as the reference")
     compare = commands.add_parser("compare", help="compare with a separate externally produced reference")
     for name in ("fixture-dir", "got", "reference", "reference-metadata", "report"):
         compare.add_argument(f"--{name}", type=Path, required=True)
@@ -368,7 +386,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"generated {result['input']['width']}x{result['input']['height']} RGB float32; parity unverified")
             return 0
         if args.command == "run":
-            result = run_fixture(args.driver, args.resources, args.fixture_dir, args.output_dir)
+            result = run_fixture(args.driver, args.resources, args.fixture_dir, args.output_dir,
+                                 library=args.library, metal_reference=args.metal_reference)
             print(f"execution {result['status']}; parity unverified")
             if "error" in result:
                 print(result["error"], file=sys.stderr)
