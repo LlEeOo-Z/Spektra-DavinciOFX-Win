@@ -73,14 +73,105 @@ def summarize(rows, window_seconds=None):
     return result
 
 
+def full_render_samples(rows):
+    runs = {row.get("run_id") for row in rows}
+    if len(runs) != 1 or not runs.pop() or any(row.get("schema_version") != "2" for row in rows):
+        raise ValueError("comparison requires one schema-v2 run per CSV")
+    samples = {}
+    cold = cached = reduced = 0
+    for row in rows:
+        width, height = int(row["width"]), int(row["height"])
+        if (row["quality"] != "full"
+                or (width, height) != (int(row["engine_width"]), int(row["engine_height"]))
+                or (float(row["scale_x"]), float(row["scale_y"])) != (1.0, 1.0)):
+            reduced += 1
+            continue
+        frame = float(row["time"])
+        if not math.isfinite(frame) or frame in samples:
+            raise ValueError("comparison requires one full-resolution callback per timeline frame")
+        cached += row["result_cache_hit"] == "1"
+        cold += row["opened_new_session"] == "1"
+        samples[frame] = row
+    if not samples:
+        raise ValueError("comparison requires full-resolution callbacks")
+    dimensions = {(int(row["width"]), int(row["height"])) for row in samples.values()}
+    if len(dimensions) != 1:
+        raise ValueError("comparison requires a single full-resolution frame size")
+    excluded = {"cold_callbacks": cold, "cached_callbacks": cached,
+                "preview_or_scaled_callbacks": reduced}
+    return samples, excluded, dimensions.pop()
+
+
+def compare_full_render(baseline, candidate):
+    before, before_counts, before_size = full_render_samples(baseline)
+    after, after_counts, after_size = full_render_samples(candidate)
+
+    def workload(samples):
+        return {frame: (row["interactive"], row["draft"], row["sequential"])
+                for frame, row in samples.items()}
+
+    def measure(rows, field):
+        values = sorted(float(row[field]) for row in rows)
+        if any(not math.isfinite(value) or value < 0 for value in values):
+            raise ValueError(f"invalid timing value in {field}")
+        return {"median": statistics.median(values),
+                "p95": values[math.ceil(0.95 * len(values)) - 1]}
+
+    if before_size != after_size or workload(before) != workload(after):
+        raise ValueError("full-resolution frame times or host render modes differ between runs")
+    warm_frames = [frame for frame in before if all(row["opened_new_session"] == "0"
+                   and row["result_cache_hit"] == "0" for row in (before[frame], after[frame]))]
+    if not warm_frames:
+        raise ValueError("comparison requires matching warm, uncached callbacks")
+    metrics = {}
+    for field in ("callback_total_ms", "engine_ms"):
+        original = measure((before[frame] for frame in warm_frames), field)
+        updated = measure((after[frame] for frame in warm_frames), field)
+        metrics[field] = {stat: {"baseline_ms": value, "candidate_ms": updated[stat],
+                                 "change_percent": 100 * (updated[stat] - value) / value if value else None}
+                          for stat, value in original.items()}
+    return {"resolution": before_size, "full_resolution_callbacks": len(before),
+            "matched_warm_callbacks": len(warm_frames),
+            "baseline_excluded": before_counts, "candidate_excluded": after_counts,
+            "metrics": metrics}
+
+
+def within_regression_limit(report, limit):
+    changes = (metric["change_percent"] for metric in report["metrics"]["callback_total_ms"].values())
+    return all(change is not None and change <= limit for change in changes)
+
+
+def read_csv(path):
+    with open(path, encoding="utf-8-sig", newline="") as source:
+        return list(csv.DictReader(source))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_path")
     parser.add_argument("--window-seconds", type=float,
                         help="group callback costs by elapsed-time window and render quality")
+    parser.add_argument("--baseline", metavar="CSV", help="compare matching full-resolution exports")
+    parser.add_argument("--max-regression-percent", type=float,
+                        help="fail if median or p95 callback time exceeds this increase")
     args = parser.parse_args()
-    with open(args.csv_path, encoding="utf-8-sig", newline="") as source:
-        report = summarize(list(csv.DictReader(source)), args.window_seconds)
+    limit = args.max_regression_percent
+    if limit is not None and (not args.baseline or not math.isfinite(limit) or limit < 0):
+        parser.error("--max-regression-percent needs --baseline and a finite, nonnegative limit")
+    if args.baseline and args.window_seconds is not None:
+        parser.error("--window-seconds applies to single-log summaries")
+    try:
+        rows = read_csv(args.csv_path)
+        if args.baseline:
+            report = compare_full_render(read_csv(args.baseline), rows)
+            if limit is not None:
+                report["max_regression_percent"] = limit
+                report["passed"] = within_regression_limit(report, limit)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 1 if report.get("passed") is False else 0
+        report = summarize(rows, args.window_seconds)
+    except (KeyError, ValueError) as error:
+        parser.error(str(error))
     if not report:
         raise ValueError("CSV has no completed callbacks")
     print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -88,4 +179,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -1,5 +1,16 @@
 import unittest
-from analyze_timing import STAGES, interval_summary, summarize
+from analyze_timing import (STAGES, compare_full_render, interval_summary, summarize,
+                            within_regression_limit)
+
+
+def export_sample(run, frame, ms=50, **fields):
+    row = dict(schema_version="2", run_id=run, time=str(frame), quality="full",
+               interactive="0", draft="0", sequential="1", scale_x="1", scale_y="1",
+               width="3840", height="2160", engine_width="3840", engine_height="2160",
+               result_cache_hit="0", opened_new_session="0", callback_total_ms=str(ms),
+               engine_ms=str(ms * 0.8))
+    row.update(fields)
+    return row
 
 
 class TimingTests(unittest.TestCase):
@@ -49,6 +60,35 @@ class TimingTests(unittest.TestCase):
         self.assertEqual([(w["offset_seconds"], w["quality"], w["callbacks"],
                            w["cache_hits"], w["stages_median_ms"]["engine_ms"]) for w in windows],
                          [(0, "full", 2, 1, 70), (0, "live", 1, 0, 12), (2, "full", 1, 0, 110)])
+
+    def test_comparison_checks_tail_and_excludes_cold_cached_and_draft(self):
+        baseline = [export_sample("a", frame) for frame in range(40)]
+        candidate = [export_sample("b", frame, 80 if frame < 4 else 50)
+                     for frame in reversed(range(40))]
+        baseline.append(export_sample("a", 99, 2000, opened_new_session="1"))
+        candidate.extend([export_sample("b", 99, 2, result_cache_hit="1"),
+                          export_sample("b", 99, 200, quality="live")])
+        report = compare_full_render(baseline, candidate)
+        self.assertEqual(report["full_resolution_callbacks"], 41)
+        self.assertEqual(report["matched_warm_callbacks"], 40)
+        self.assertEqual(report["baseline_excluded"]["cold_callbacks"], 1)
+        self.assertEqual(report["candidate_excluded"]["cached_callbacks"], 1)
+        self.assertEqual(report["candidate_excluded"]["preview_or_scaled_callbacks"], 1)
+        self.assertEqual(report["metrics"]["callback_total_ms"]["median"]["change_percent"], 0)
+        self.assertAlmostEqual(report["metrics"]["callback_total_ms"]["p95"]["change_percent"], 60)
+        self.assertFalse(within_regression_limit(report, 10))
+        self.assertTrue(within_regression_limit(report, 60))
+
+    def test_comparison_rejects_different_workloads(self):
+        baseline = [export_sample("a", 1), export_sample("a", 2)]
+        for changed in (export_sample("b", 3), export_sample("b", 2, draft="1"),
+                        export_sample("b", 2, engine_width="960", engine_height="540")):
+            with self.assertRaisesRegex(ValueError, "frame times or host render modes differ"):
+                compare_full_render(baseline, [export_sample("b", 1), changed])
+        with self.assertRaisesRegex(ValueError, "one schema-v2 run"):
+            compare_full_render(baseline, [export_sample("b", 1), export_sample("c", 2)])
+        with self.assertRaisesRegex(ValueError, "one full-resolution callback per timeline frame"):
+            compare_full_render(baseline, [export_sample("b", 1), export_sample("b", 1)])
 
 
 if __name__ == "__main__":

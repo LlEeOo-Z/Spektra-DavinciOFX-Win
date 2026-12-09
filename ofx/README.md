@@ -79,6 +79,21 @@ apart. Its callback timings help explain changes in Resolve's performance.
 python ofx/tools/analyze_timing.py $env:SPEKTRALAB_OFX_TIMING_LOG --window-seconds 10
 ```
 
+For an export regression check, give the analyzer two per-job logs and the
+allowed increase in callback time. This example allows a 5% increase.
+
+```powershell
+python ofx/tools/analyze_timing.py candidate.csv --baseline baseline.csv --max-regression-percent 5
+```
+
+The comparison requires one full-resolution callback per timeline frame and
+matching frame times, dimensions and host modes. It pairs frames where both
+runs were warm and missed the completed-result cache, then checks the median
+and 95th percentile callback durations. Use logs cropped to the export jobs if
+the Resolve process also rendered the timeline outside the jobs. Record
+Resolve's actual export time and playback FPS separately. Match the machine,
+media, OFX controls, codec and cache policy when recording the two runs.
+
 ## Repository boundaries
 
 - The build uses the tracked profiles, constants and shader source. Generated
