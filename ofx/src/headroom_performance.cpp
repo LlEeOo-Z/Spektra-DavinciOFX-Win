@@ -10,13 +10,25 @@
 #include <vector>
 using namespace spektralab::ofx;
 int main(int argc,char** argv) try {
-    if (argc < 3) throw std::runtime_error("usage: headroom_performance <resources> <4K_GBR32F_photo> [--stock-defaults] [--lock-exposure] [--prepared-rgba|--prepared-rgb] [--verify]");
-    bool defaults = false, verify = false, lock_exposure = false;
+    if (argc < 3) throw std::runtime_error(
+        "usage: headroom_performance <resources> <4K_GBR32F_photo> [--stock-defaults] "
+        "[--lock-exposure] [--prepared-rgba|--prepared-rgb] [--verify] [--iterations COUNT] [--full-only]");
+    bool defaults = false, verify = false, lock_exposure = false, full_only = false;
+    unsigned iterations = 6;
     uint32_t channels = 0;
     for (int i = 3; i < argc; ++i) {
         const std::string option = argv[i];
         if (option == "--stock-defaults") defaults = true;
         else if (option == "--lock-exposure") lock_exposure = true;
+        else if (option == "--full-only") full_only = true;
+        else if (option == "--iterations" && i + 1 < argc) {
+            const std::string count = argv[++i];
+            size_t parsed = 0;
+            const auto value = std::stoul(count, &parsed);
+            if (parsed != count.size() || value == 0 || value > 10000)
+                throw std::runtime_error("iterations must be an integer from 1 to 10000");
+            iterations = unsigned(value);
+        }
         else if (option == "--prepared-rgba") channels = 4;
         else if (option == "--prepared-rgb") channels = 3;
         else if (option == "--verify") verify = true;
@@ -39,11 +51,12 @@ int main(int argc,char** argv) try {
     std::vector<float> prepared;
     std::vector<uint64_t> row_hashes;
     std::cout<<"iteration,quality,float,bridge_ms,engine_ms,output_ms,total_ms,engine_w,engine_h,cache_hit,input_ms,open_ms,fingerprint\n";
-    for(int iteration=0;iteration<6;++iteration) for(auto quality:{RenderQuality::Full,RenderQuality::Preview}) for(bool floating:{false,true}) {
+    for(unsigned iteration=0;iteration<iterations;++iteration) for(auto quality:{RenderQuality::Full,RenderQuality::Preview}) for(bool floating:{false,true}) {
+        if (full_only && quality == RenderQuality::Preview) continue;
         settings.float_output=floating;
         // Change time so every sample computes its negative, as a fresh frame
         // does. Iteration zero contains startup and must be reported separately.
-        const double time=iteration*4+(quality==RenderQuality::Preview?2:0)+(floating?1:0);
+        const double time=iteration*(full_only?2:4)+(quality==RenderQuality::Preview?2:0)+(floating?1:0);
         RenderStats stats;
         diagnostics::CallbackTiming timing(time);
         timing.effect_lock_acquired();
