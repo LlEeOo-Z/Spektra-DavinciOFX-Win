@@ -1,14 +1,25 @@
 # AGENTS.md — working notes for AI sessions on SpektraLab
 
-The macOS desktop product built on the **spektrafilm** engine. Extracted from
-the `spektrafilm` fork into its own repository on 2026-09-11; current as of
-1.1.1 + main, 2026-09-26. This file records conventions and, more importantly,
-the traps that cost real debugging time.
+This repository maintains the Windows Resolve OFX plug-in on `main` and
+carries a snapshot of the upstream SpektraLab engine and desktop integrations.
+For Windows OFX changes, read [the build and test guide](ofx/README.md),
+[Architecture §0.1](ARCHITECTURE.md#01-windows-resolve-and-vulkan), and
+[the OFX handoff](docs/PROJECT-HANDOFF.zh-CN.md). For macOS work, start with
+[Architecture §7](ARCHITECTURE.md#7-the-app-modern_uispektrafilm) and traps 26
+and 33 below.
 
-**Read first:** `ARCHITECTURE.md` §0 (the map), §7 (the app, including §7.7
-*surfaces that show the frame* and §7.8 *export*), then the traps below —
-trap 26 before trusting any green run, trap 33 before trusting any green
-surface.
+Many of the details below were recorded in the upstream macOS or Python work.
+The RFC numbers, private drawings and external camera-fixture paths in those
+notes describe that history. For a source change, use the tracked
+[API contract](API-SPEC-callable-render-service.md), implementation and test
+fixtures as the current references. Build directories, rendered footage and
+experiment caches are developer-local. Keep required baked profiles and
+constants under `engine/resources/` tracked.
+
+Reports of a warm native render or synthetic 4K probe must identify the GPU,
+input, configuration and timing scope. An OFX benchmark, a Resolve timeline
+export and a macOS reprint exercise different paths. Report which cases
+actually ran and mark fixture-dependent tests as unrun when appropriate.
 
 ---
 
@@ -24,35 +35,31 @@ surface.
 
 **One binary.** The macOS app under `modern_UI/` has a C++ render engine
 (`engine/`) compiled into it and reached through a hand-written `extern "C"`
-surface; it renders into an `MTLTexture` the canvas draws. There is no Python
-in this repository — no `src/`, no `.venv`, no subprocess, at build time or at
-run time. `ARCHITECTURE.md` §0 is the map and §8 is the engine. RFC-014 §8 is
-the after-the-fact record: what parity measures, why each bar is where it is,
-and the bugs already found.
+surface and renders into an `MTLTexture` the canvas draws. The macOS app and
+the OFX plug-in both run the engine in-process. The Python tools in this
+repository are for generation, verification and experiments. Windows and
+Linux desktop integrations have their own runtime boundaries.
 
 **Half of this product is an interface, and it now has a picture.**
 `screenshots/` is the app as it renders — the editor window, the before/after
 split, grain at 1:1 — captured from the *running app*, not from the snapshot
 harness. Look at it before changing anything on the canvas or the rails.
-`ARCHITECTURE.md` §7 says what each row of each rail costs (four different
-things on the left rail alone), `modern_UI/Spektrafilm/README.md` is the
-detail, and `modern_UI/reference_layout/Main/` is the drawing the layout is
-measured against. A capture earns its place by settling arguments: this one is
+`ARCHITECTURE.md` §7 documents the interface, and
+`modern_UI/Spektrafilm/README.md` records its design history. Use the tracked
+screenshots or capture the running app to check the current layout. The
+upstream design drawing is external to this snapshot. The live capture is
 what caught §7.3 still describing a tier ladder five days after the ladder was
 deleted — a `full` badge at a 33 % fit is a thing a document cannot talk its
 way out of.
 
 **The Python reference is not here, and two things need it.** The upstream
 fork's `src/` package is the oracle `engine/tests/parity_*.py` compare against,
-and the only thing that can re-bake `engine/resources/`. Both take it as an
-explicit `PYTHONPATH` — see README, "Parity harnesses" and "Rebaking the engine
-resources". Nothing else in this repository does. `engine/resources/` is
+and is needed to re-bake `engine/resources/`. For parity, see the engine
+section below. `engine/resources/` is
 tracked precisely so that building the app never needs it.
 
-**There is no CPU fallback and no Python at run time.** If something is slow,
-it is not "falling back" — there is nothing to fall back to. A 45 MP full
-render is 0.87 s; a number near the old numba figures means something else is
-wrong, and three such causes are already recorded (trap 18).
+The macOS app uses Metal for rendering. The older timing examples in trap 18
+describe three specific bottlenecks and are useful for diagnosis.
 
 **The frontend/backend split is historical.** `CONTRACT-frontend-backend.md` §4
 divided this work between two concurrent sessions — frontend on `modern_UI/**`,
@@ -71,7 +78,7 @@ so **a wire change edits its section in the same commit**.
 existed and superseded by it (RFC-014 §6 step 6). It was deliberately not
 carried across, and nothing references it.
 
-**The whole method surface is ported** as of 2026-09-10. `export`,
+**macOS export methods.** `export`,
 `export_di` and `preview_stock_lut` were the last three refused by name; they
 are now `spk_reprint` at the full tier, `spk_export_di` +
 `spk_print_lut_table`, and `spk_preview_stock_lut`. **The engine gained no
@@ -86,8 +93,7 @@ See trap 14.
 
 ## Environment
 
-**No virtualenv, and no Python, for anything this repository builds.** Xcode
-26.6, macOS 15+, Apple silicon:
+**macOS environment.** Xcode 26.6, macOS 15+, Apple silicon:
 
 ```bash
 engine/build.sh bundle       # C++ engine + MSL kernels + sync baked resources
@@ -98,11 +104,9 @@ xcodebuild -project modern_UI/Spektrafilm/Spektrafilm.xcodeproj \
 A `python3` is used only by the `Tools/*.py` generators (`gen-project.py`,
 `gen-catalog.py`), which are standard-library-only.
 
-**The Python reference lives in the fork**, at
-`~/Documents/Summer 2026/spektrafilm`. The parity harnesses and
-`engine/tools/bake_resources.py` reach it through `PYTHONPATH=<fork>/src` and
-that fork's `.venv` — see README. That fork's Environment notes (its venv, its
-two checkouts, `-W ignore`) apply to work done *there*, not here.
+**The Python reference is separate.** Use a compatible `spektrafilm`
+checkout and set `PYTHONPATH=<checkout>/src` when running the external
+oracle. Keep the reference environment and its camera inputs external.
 
 **Trap 14 no longer bites here.** It was about a venv's editable install
 pinning `spektrafilm` to whichever checkout created it, so that two checkouts
@@ -127,7 +131,7 @@ Do not change these without a reason; every recorded number assumes them.
 | working precision | `float32` (the default since RFC-006; `float64` is the validation baseline) |
 
 The engine's parity harnesses are `engine/tests/parity_*.py`, driven against
-the upstream Python oracle through `PYTHONPATH` (README, "Parity harnesses").
+the upstream Python oracle through `PYTHONPATH`.
 Use the **1 MP** frame for them: parity is a correctness question, and a check
 you can afford on every change beats one you run at the end.
 
@@ -154,20 +158,16 @@ engine/build.sh dylib        # what the ctypes parity harnesses load
 ```
 
 `engine/resources/` is **tracked here** (15 MB of baked output), so a fresh
-clone can build without baking anything. Re-baking needs the Python reference
-tree and is rare — see README, "Rebaking the engine resources".
+clone can build without baking anything. Re-baking requires the Python
+reference and the inputs used by `engine/tools/bake_resources.py`.
 
-**Run the parity harnesses before believing any engine change.** They take
-under a minute together and each one catches a different class of mistake.
-
-⚠️ **The `parity_*.py` commands below run from a checkout that has the Python
-reference** — the fork, not this repository — with `REF` set to that checkout's
-root. They drive this repository's dylib through ctypes, so they must also be
-pointed at *this* `engine/`; the simplest form is to run them from here with
-`PYTHONPATH` naming the fork's `src`. The two that are pure C++ run here.
+Run backend-specific checks for engine changes. To check against the external
+Python oracle on macOS, run the commands here with `REF` pointing at a
+compatible reference checkout. The first six scripts drive this repository's
+dylib through ctypes. The final two commands use only this repository.
 
 ```bash
-export REF=~/Documents/Summer\ 2026/spektrafilm          # the Python reference
+export REF=/path/to/compatible/spektrafilm
 export PYTHONPATH="$REF/src:engine/tests"
 "$REF/.venv/bin/python" engine/tests/parity_setup.py     # constants
 "$REF/.venv/bin/python" engine/tests/parity_schema.py    # the wire
@@ -180,12 +180,11 @@ engine/build/gpu_smoke engine/resources/spektrafilm.metallib   # the boundary
 engine/tests/check_math_guard.sh                               # that the guard fires
 ```
 
-`parity_render.py --size 180` uses a small synthetic frame and runs in
-seconds; with no `--size` it uses the 1 MP frame RFC-014 §3 prescribes.
-`ARCHITECTURE.md` §8.6 says what each holds and why the bars are where they
-are. There are **six** now; `parity_lut.py` is the newest and holds the print
-tables bit-exact, plus the LUT apply and the DI normalisation at
-`parity_render`'s bars.
+`parity_render.py --size 180` uses a small synthetic frame. The default uses
+the externally supplied 1 MP fixture. The exposure harness compares shared
+fields with the compatible Python oracle and native-only fields against fresh
+native sessions. See
+[`ARCHITECTURE.md` §8.6](ARCHITECTURE.md#86-parity-what-is-measured).
 
 To run a harness against the resources **inside a built `.app`** rather than
 the checkout's — the only way to check that what shipped is what was tested,
@@ -205,7 +204,7 @@ python3 Tools/gen-project.py        # REGENERATE after adding/removing any sourc
 xcodebuild -project Spektrafilm.xcodeproj -scheme Spektrafilm \
     -configuration Debug -derivedDataPath build/DerivedData build
 xcodebuild -project Spektrafilm.xcodeproj -scheme SpektrafilmTests \
-    -configuration Debug -derivedDataPath build/DerivedData test   # full suite; ~430 tests, ~420 s with fixtures
+    -configuration Debug -derivedDataPath build/DerivedData test
 ```
 
 **Test gates.** Do not run the full `SpektrafilmTests` target after every small
@@ -216,10 +215,9 @@ real integration boundary:
   or cases that cover the change (`-only-testing:SpektrafilmTests/...`). A new
   regression test should be shown red on the old or deliberately broken
   behavior before it is shown green.
-- After a coherent group of commits, or before merging/pushing a branch, run
-  the full `SpektrafilmTests` target once. A real run with fixtures is ~420 s (it was ~390 at 277 tests);
-  anything under a minute means the fixture-dependent cases were skipped
-  (trap 26), not that the suite became fast.
+- For macOS integration changes, run the full `SpektrafilmTests` target at
+  the integration boundary. Check the test result for the executed and skipped
+  cases and state which fixtures were supplied.
 - Run the engine parity harnesses only when engine inputs, kernels, resources,
   or the render boundary changed. Do not pay for them on a UI-only commit.
 - A commit records the narrow gate that ran. The full gate belongs to the
@@ -809,10 +807,9 @@ report `0 failures`. The 25 included the cases carrying RFC-018 §7.2 and §7.6 
 the two measurements the whole colour round rested on — so "landed as a test"
 was hollow for a round without anyone noticing.
 
-**Read the duration, not the failure count.** A real run of `SpektrafilmTests`
-on this machine is ~390 s. Anything under a minute means the fixtures are not
-there. `git check-ignore -v tests` should print `.gitignore:/tests`, and
-`ls tests/Test_image/A7m3` should list the ARWs.
+Inspect the actual skips and fixture paths. Runtime varies with hardware and
+test selection. A fixture-dependent claim needs a log of those cases running.
+`git check-ignore -v tests` shows the local fixture directory's ignore rule.
 
 The symlink is ignored rather than merely untracked, and that is the point: a
 file with three different correct contents cannot be committed carefully, only
@@ -1017,9 +1014,8 @@ into `Session.savedGeometry` — one read per frame, shared with `frameStates`.
 - **Run `Tools/gen-project.py` after adding or removing any file**, Swift or
   engine `.cpp`. A missing Swift file reads as `cannot find X in scope`; a
   missing `.cpp` as a link error.
-- **Test gates** (see "The app"): the narrowest classes while working, the full
-  `SpektrafilmTests` (~430 tests, ~420 s) before a push. Record the gate in the
-  commit message. Show a new regression test red before green.
+- **Test gates:** use the checks for the backend and integration changed.
+  Record which gate ran. Show a new regression test red before green.
 - **Anything that shows the frame gets a `SurfaceAgreementTests` case** (trap
   33). Anything that changes the open frame checks `batchExporting` (trap 34).
 - **A test owns its inputs**: inject a `UserDefaults` suite (trap 24), copy
@@ -1029,8 +1025,9 @@ into `Session.savedGeometry` — one read per frame, shared with `frameStates`.
   in the same message; memory is `footprint -p <pid>`, not RSS, which cannot
   see the Metal pool (`rfc020-measurement-traps`). This machine drifts —
   measure interleaved, never sequentially.
-- **Releases are ad-hoc zips** by the user's decision (no Developer ID; do not
-  re-propose). A fix that is not a release does not bump `MARKETING_VERSION`.
+- **Releases follow the target's own packaging.** The macOS release script
+  can sign and notarize a DMG. The OFX build produces a plug-in bundle in
+  `ofx/build/`.
 - **`screenshots/` must match the interface**; when it moves, say so in the
   commit. Captures are of the running app, not the snapshot harness; never
   resample the 1:1 grain capture. The main captures are the user's own
@@ -1045,9 +1042,8 @@ into `Session.savedGeometry` — one read per frame, shared with `frameStates`.
 ## Do not
 
 - Do not commit or push unless asked.
-- Do not edit `AGENTS.md`, `ARCHITECTURE.md`, `API-SPEC-*` or `CONTRACT-*`
-  without saying so first — they belong to nobody in particular, and a peer
-  session may be reading them.
+- Keep the tracked API and architecture documents in sync with changes to
+  the build, ABI or runtime boundaries.
 - Do not restore `tests/baseline/`. See "Fixed experimental setup".
 - Do not delete `Session.LoadClock` (the open-path instrument) or the
   `core=native-metal` line it prints.

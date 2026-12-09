@@ -1,4 +1,4 @@
-# OFX 0.10：曝光锁定、印相色彩、Halation 与 CST
+# OFX 控件与 CST 接线
 
 ## 镜头曝光锁定
 
@@ -13,6 +13,10 @@ Camera EV 仍是独立调整；关闭 Use Locked Exposure 后恢复 Auto Exposur
 
 ## 印相色彩
 
+- **相纸／正片型号**可选具体材料，或从 0.17 起选择**匹配胶片的印相材料**。
+  匹配模式使用胶片配置中指定的材料。例如 Vision3 使用 Kodak 2383，
+  Fujifilm Pro 400H 使用 Crystal Archive Type II。具体配对及色卡对照见
+  [项目交接记录](PROJECT-HANDOFF.zh-CN.md#26-017-印相配对与色彩对照2026-12-08)。
 - Yellow Filter：-1…1，对应相对于中性滤色包的 -40…40 CC。正值使负片印相更偏蓝/冷，负值更暖。
 - Magenta Filter：同样为 ±40 CC。正值印相更绿，负值更洋红。
 
@@ -82,11 +86,12 @@ Legacy 工作空间要求两端 **Rec.709 原色 / Linear**；选项中的 sRGB 
 
 ## 部署与验收
 
-先退出 Resolve，在管理员 PowerShell 中运行（执行策略只对该子进程生效）：
+在仓库根目录按 [OFX 指南](../ofx/README.md) 完成构建。退出 Resolve 后，在
+管理员 PowerShell 中从仓库根目录运行。执行策略只对该子进程生效。
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "D:\project\SpektraLab-main\ofx\deploy.ps1"
-python "D:\project\SpektraLab-main\ofx\tools\load_probe.py" --bundle "C:\Program Files\Common Files\OFX\Plugins\SpektraLab.ofx.bundle"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\ofx\deploy.ps1"
+python ofx/tools/load_probe.py --bundle "C:\Program Files\Common Files\OFX\Plugins\SpektraLab.ofx.bundle"
 ```
 
 构建与独立探针不能替代 Resolve 中按钮取图、Undo/Redo、项目保存重开和 RCM/ACES 的真机验收。

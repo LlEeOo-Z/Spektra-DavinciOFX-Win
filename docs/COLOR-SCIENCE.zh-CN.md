@@ -1,7 +1,7 @@
 # 色彩科学实现链路
 
 > **对象**：SpektraLab（macOS 产品）与它内置的 `spektrafilm` C++ 引擎。
-> **依据**：[ARCHITECTURE.md](../ARCHITECTURE.md)（§1 物理模型、§7.5 色彩链、§8 引擎）、[AGENTS.md](../AGENTS.md)（陷阱与实测）、[API-SPEC-callable-render-service.md](../API-SPEC-callable-render-service.md)（§11–§16 的线上字段）、[README.zh-CN.md](../README.zh-CN.md)、[PRD/PRD-v1.4.0.md](../PRD/PRD-v1.4.0.md)、[engine/PORT_NOTES.md](../engine/PORT_NOTES.md)、[engine/WINDOWS.md](../engine/WINDOWS.md)、[engine/WINDOWS_FEATURE_COVERAGE.md](../engine/WINDOWS_FEATURE_COVERAGE.md)、[desktop/PARITY.md](../desktop/PARITY.md)、[modern_UI/Spektrafilm/README.md](../modern_UI/Spektrafilm/README.md)，以及 `engine/src/` 源码。
+> **依据**：[ARCHITECTURE.md](../ARCHITECTURE.md)（§1 物理模型、§7.5 色彩链、§8 引擎）、[AGENTS.md](../AGENTS.md)（陷阱与实测）、[API-SPEC-callable-render-service.md](../API-SPEC-callable-render-service.md)（§11–§16 的线上字段）、[README.zh-CN.md](../README.zh-CN.md)、[engine/PORT_NOTES.md](../engine/PORT_NOTES.md)、[engine/WINDOWS.md](../engine/WINDOWS.md)、[engine/WINDOWS_FEATURE_COVERAGE.md](../engine/WINDOWS_FEATURE_COVERAGE.md)、[desktop/PARITY.md](../desktop/PARITY.md)、[modern_UI/Spektrafilm/README.md](../modern_UI/Spektrafilm/README.md)，以及 `engine/src/` 源码。
 > **约定**：λ 为 380–780 nm、5 nm 步长的 **81 个采样**；D 为密度（胶片按 status-M、相纸按 status-A 测量）；"实测"指文档记录或本文从 profile JSON 计算出的数值，"设计"指代码表达的意图。行号指向本仓库当前快照。
 > **范围**：以 macOS/Metal 链路为准；Windows/Vulkan 后端的差异单列 §11。
 > **配套读物**：从零开始的入门版见 [COLOR-SCIENCE-PRIMER.zh-CN.md](COLOR-SCIENCE-PRIMER.zh-CN.md)。
@@ -15,7 +15,7 @@
 1. 这是一个**物理过程模拟器**，不是滤镜。颜色来自"场景光 → 胶片乳剂 → 负片染料密度 → 放大机 → 相纸染料 → 扫描"这条链，而不是某个创意 3D LUT。
 2. 引擎内部**没有 RGB 工作空间**。入口是线性 ProPhoto，出口是编码 ProPhoto；中间只有光谱、log 曝光、密度。
 3. 光谱是 **81 个波长**；胶片/相纸 profile 给出的是**每层的 spectral sensitivity、染料通道密度、片基密度、特征曲线**，不是色彩矩阵。
-4. 每像素不保存光谱：81 个波长只在寄存器里活一趟（3 进 3 出），这是 45 MP 全图 0.87 s 的前提之一。
+4. 光谱运算在内核内累加 81 个波长，每像素只读写三个分量，避免保存整张光谱图。
 5. 一条链上有三个"色彩决策点"：**Hanatos 上采样**（RGB→胶片曝光）、**DIR 成色剂**（层间串扰）、**扫描 + CAM16 色域压缩**（密度→输出 RGB）。
 6. 18% 中灰（linear 0.184）是整条链的锚：测光、胶片曲线、相纸探针都以它为基准。
 7. 模拟（Layer 1）与调色（Layer 2）严格分层：调色在编码后的 ProPhoto 上做，一个 Metal pass，<1 ms。
@@ -391,7 +391,7 @@ RGB → XYZ → CAM16 (J, C, h) → (J', M')
 
 `node_edr` 是**可编辑性**曲线，不是 HDR：每张相纸有一条 256 点实测表，把常规印相的线性 Y 映射到"扩展 Y"（趾/肩接点由 profile 的 `toe_y` / `shoulder_y` 给出），上限 1.0 reference white，放在 CCTF 之前。它默认关闭，且对 `scan_film`、DI、黑白相纸拒绝。
 
-PRD 明确写了它不改变文件、不是 HDR 输出；相纸的实测天花板是 2.10–2.60×（约 1.07–1.38 stop），"是限制，不是亮度目标"（[PRD-v1.4.0.md:270](../PRD/PRD-v1.4.0.md#L270)）。
+这段显示映射用于屏幕展示，文件导出仍走所属的色彩和编码路径。相纸实测的天花板为 2.10–2.60×（约 1.07–1.38 档），表示可用余量上限。
 
 ### 9.4 CCTF 与输出空间
 
@@ -544,7 +544,7 @@ $deps  = Join-Path (Split-Path (Get-Location) -Parent) 'deps'
 | [AGENTS.md](../AGENTS.md) | 35 条实测陷阱、构建/测试门 | 陷阱 1/2/7/8/11/13/20/21/30/31 与色彩直接相关 |
 | [API-SPEC](../API-SPEC-callable-render-service.md) | §11 对比度蒙版、§12 场景置位、§14 filter_shift_scale、§15 camera_filter、§16 CineStill | §1–§10 是 service 时代的历史记录，读字段即可，不要当现行架构 |
 | [README.zh-CN.md](../README.zh-CN.md) | 产品定位、许可、平台分支 | 色彩描述（"全程 ProPhoto RGB"）与 ARCHITECTURE 一致；画布 P3 的旧说法在 `modern_UI` README 里 |
-| [PRD-v1.4.0.md](../PRD/PRD-v1.4.0.md) | EDR 不是 HDR、HDR 计划、显示余量 | §2.1 明确 `node_edr` 是可编辑性曲线 |
+| [API 合同](../API-SPEC-callable-render-service.md) | EDR 控件与数据 | 以当前引擎的接口和材料数据为准 |
 | [engine/PORT_NOTES.md](../engine/PORT_NOTES.md) | Vulkan 移植现状、精度修复 | Phase 3 取消，若干特性仍拒绝 |
 | [engine/WINDOWS*.md](../engine/WINDOWS.md) | Windows 构建、覆盖表、RAW/TIFF 契约 | 覆盖表列了"哪些没验" |
 | [desktop/PARITY.md](../desktop/PARITY.md) | Tauri/TS 前端与 macOS 的逐项对照 | 画布走 sRGB，无显示 profile |

@@ -1,8 +1,8 @@
 # SpektraLab OFX / Windows 引擎项目交接文档
 
-> 版本日期：2026-12-08  
+> 版本日期：2026-12-09
 > 交接范围：`engine/` Windows Vulkan 引擎、`ofx/` DaVinci Resolve OFX 插件、相关测试、部署与性能路线  
-> 工作区构建 0.17，系统安装 0.14。印相配对与色彩对照见 §26，独立性能记录见 §23 至 §25。  
+> 工作区构建 0.18，系统安装 0.17。印相配对见 §26，显存与 4K 独立性能对照见 §27。
 > 插件 ID：`com.spektralab.ofx.film`  
 > 目标宿主：DaVinci Resolve（Windows，x64，float RGBA）  
 > 许可：引擎及插件按 GPL-3.0；引擎材料数据另含 CC BY-SA，分发时必须保留对应署名和许可文本
@@ -11,7 +11,7 @@
 
 ## 1. 一句话状态
 
-项目已实现 Windows 版 OpenFX 1.4 胶片插件。Resolve 的 float RGBA 帧进入进程内 Vulkan 引擎，经过胶片与相纸链路，再输出 float RGBA。系统安装 0.14。工作区 0.17 已完成独立印相配对和色彩验证。独立 resample 检查此前被卡巴斯基拦截。
+项目已实现 Windows 版 OpenFX 1.4 胶片插件。Resolve 的 float RGBA 帧进入进程内 Vulkan 引擎，经过胶片与相纸链路，再输出 float RGBA。系统安装 0.17，工作区 0.18 已完成显存及 4K 独立测试。独立 resample 检查此前被卡巴斯基拦截。
 
 0.12 批量提交的实片开关对照见 §21，0.13 浮点出口与中文界面的宿主验证见 §22。5.1K、60 fps、40 秒少于 5 分钟的目标仍待验收。
 
@@ -254,7 +254,7 @@ DaVinci Resolve render callback
 
 ## 7. 构建环境
 
-### 7.1 当前机器基线
+### 7.1 历史机器基线
 
 - Windows；
 - Visual Studio 2022 Community；
@@ -274,17 +274,16 @@ OFX 不需要 RAW 解码，不需要 LibRaw。
 
 ### 7.2 从零配置 engine
 
-在仓库根目录，Git Bash 或 PowerShell 均可；路径含空格时加引号。
+从仓库根目录在 PowerShell 中运行。配置会从 Vulkan SDK 找到头文件与
+`glslangValidator`。完整的依赖、构建与验证步骤见 [OFX 指南](../ofx/README.md)。
 
 ```powershell
 cmake -S engine -B build/windows `
   -G "Visual Studio 17 2022" -A x64 `
-  -DCMAKE_CONFIGURATION_TYPES="Debug;Release;MinSizeRel;RelWithDebInfo" `
   -DSPEKTRALAB_BUILD_NATIVE_RAW=OFF `
   -DSPEKTRALAB_BUILD_DESKTOP=OFF `
-  -DSPEKTRALAB_REQUIRE_VULKAN=ON `
-  -DSPEKTRALAB_VULKAN_HEADERS="D:/project/SpektraLab-main/build/deps/Vulkan-Headers/include" `
-  -DSPEKTRALAB_GLSLANG="D:/project/SpektraLab-main/build/deps/glslang/bin/glslang.exe"
+  -DSPEKTRALAB_REQUIRE_VULKAN=ON
+cmake --build build/windows --config Release --target spektralab_engine
 ```
 
 > 不要把 `build/windows` 配置给另一个源码树；换 checkout 时使用新的 build 目录。
@@ -293,10 +292,7 @@ cmake -S engine -B build/windows `
 
 ```powershell
 cmake -S ofx -B ofx/build `
-  -G "Visual Studio 17 2022" -A x64 `
-  -DCMAKE_CONFIGURATION_TYPES="Debug;Release;MinSizeRel;RelWithDebInfo" `
-  -DSPEKTRALAB_ENGINE_BUILD="D:/project/SpektraLab-main/build/windows" `
-  -DSPEKTRALAB_ENGINE_RESOURCES="D:/project/SpektraLab-main/build/windows/resources"
+  -G "Visual Studio 17 2022" -A x64
 ```
 
 `ofx/` 会检查：
@@ -1016,3 +1012,22 @@ Resolve MCP 只读核对了“银杏”。已有导出任务指向 `Ginkgo - Rhy
 **实现与验证。** 「相纸／正片型号」新增「匹配胶片的印相材料」，中文与英文都可显示。富士三款跟随 Crystal Archive Type II，Vision3 四款和 Verita 200D 跟随 2383，其余跟随 Portra Endura。模式解析为实际印相材料 ID，按已有规则复用或重新生成负片。明确材料的选择索引和 Portra Endura 默认值保持兼容。通过 44 组 OFX 回归和 9 种输出布局，验证 400H、500T 与手动指定同一配对的像素一致。16 款 × 两种配对的 32 份原生浮点色卡在 Vulkan 合批开启和关闭时散列一致。比对了 Vulkan、着色器、引擎管线、材料和缓存文件的源码散列。系统未部署，0.17 的 Resolve 控件和用户镜头仍待宿主确认。
 
 对照脚本、图和数值位于 `ofx/build/color-017-20261208/`，汇总为 `comparison.json`。对照图左侧为 Portra Endura，右侧为胶片元数据指定的印相。工作区插件 0.17 SHA-256 为 `06A9C56C64E2D267A3AD65597509C64E82E3C870A04F01ED2519B0D221420E59`。
+
+## 27. 0.18 显存预算与 4K 处理（2026-12-09）
+
+**显存。** Resolve 21.1 的「限制 Resolve 内存使用」是系统 RAM 设置。已查的 Resolve 脚本接口和 OFX 接口没有向本插件传递 VRAM 上限的字段。0.18 按选中 Vulkan 设备的分堆预算分配，驱动无该扩展时使用它报告的堆容量。可以在启动 Resolve 前设置 `SPEKTRALAB_VULKAN_VRAM_LIMIT_MIB` 作为额外的设备本地缓冲上限。分配压力下只回收空闲、未被命令引用的缓冲。工作集仍超出上限时返回分配错误。验证覆盖 16 MiB 限额、回收、拒绝和恢复。限额的口径与计数器见 API-SPEC §20。[Resolve 21.1 手册](https://documents.blackmagicdesign.com/UserManuals/DaVinciResolveReferenceManual.pdf#page=96)
+
+**处理路径。** CPU 将宿主 RGBA 行打包成 RGB，Vulkan 把换帧数据直接传入会话已有的 RGB 图像。单帧 3840×2160 传输少 33,177,600 字节，输出 alpha 来自原始宿主行。Windows/Vulkan 渲染计算当前测光模式所需的统计值，显式测光仍可查询七种模式。FIR 内部像素以步进地址读取，相同的边界反射和累加顺序继续生效。
+
+**对照口径。** RTX 5070 Laptop GPU，开始时 GPU 利用率 0%、44.59°C、已用显存 1546 MiB。同一张转为 Rec.2020 Linear 的 4K 照片，Portra 400 和 Portra Endura，自动曝光与光晕开启，颗粒及眩光关闭。九次置换启动进程，每组每档五个暖机样本，取各进程中位数后再取中位数。每帧更换时间以强制渲染，完成帧缓存命中为零。旧路径为候选探针中使用全部测光、RGBA 输入和备份的旧 SPIR-V。以下计时包括输入准备、引擎与输出，无 Resolve 解码、编码或界面开销。
+
+| 输出到 4K 的模式 | 旧路径（毫秒/帧） | 0.18（毫秒/帧） |
+|---|---:|---:|
+| 3840×2160，传统 16 位 | 120.04 | 107.16 |
+| 3840×2160，浮点 | 123.18 | 111.39 |
+| 960×540 预览，传统 16 位 | 52.96 | 34.36 |
+| 960×540 预览，浮点 | 54.03 | 34.99 |
+
+四种模式共 24 份输出的完整 RGBA 校验值一致。复用栅栏的额外对照没有稳定收益，未采用。原始记录位于开发目录 `ofx/build/ada-ofx-018/`，汇总为 `meter-summary.json`。当前机器只检测到 RTX 5070 Laptop。200 Ada 在 Resolve 的 5.5 fps 导出及 4K60 全分辨率播放仍需用同机同素材复测。
+
+0.18 工作区二进制的 SHA-256 为 `C5C80705E4FB26E0365A723CE1D46366719C1C5276870C2C97FB59C52599E08F`。本机完成 44 组 OFX 回归、144 组 FIR 边界对照、2400 次换帧、七种测光下的先测光与先渲染等价性，以及 Qt 的导出和编辑状态检查。macOS 真机和外部 Python oracle 仍需对应环境。用法及 Resolve 计时方法见 [OFX README](../ofx/README.md)。

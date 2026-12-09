@@ -223,11 +223,13 @@ struct spk_session {
     };
     std::unordered_map<std::string, TierState> tiers;
 
-    // The frame's one auto-exposure meter, all seven methods (RFC-015 P.1),
-    // valid while the upstream fields in `key` are unchanged.
+    // One meter per frame. A render can cache just its selected method.
+    // The solve API can fill the complete result for the same upstream key.
     struct Meter {
         bool valid = false;
+        bool complete = false;
         std::string key;
+        std::string method;
         ExposureEvs evs;
     } meter;
 
@@ -396,6 +398,13 @@ struct spk_engine {
         pool_json.set("vulkan_recorded_ops", Json(double(pool.vulkan_recorded_ops)));
         pool_json.set("vulkan_batch_pending_ops", Json(double(pool.vulkan_batch_pending_ops)));
         pool_json.set("vulkan_host_scratch_bytes", Json(double(pool.vulkan_host_scratch_bytes)));
+        pool_json.set("vulkan_local_capacity_bytes", Json(double(pool.vulkan_local_capacity_bytes)));
+        pool_json.set("vulkan_local_budget_bytes", Json(double(pool.vulkan_local_budget_bytes)));
+        pool_json.set("vulkan_local_usage_bytes", Json(double(pool.vulkan_local_usage_bytes)));
+        pool_json.set("vulkan_local_allocated_bytes", Json(double(pool.vulkan_local_allocated_bytes)));
+        pool_json.set("vulkan_local_limit_bytes", Json(double(pool.vulkan_local_limit_bytes)));
+        pool_json.set("vulkan_budget_reclaims", Json(double(pool.vulkan_budget_reclaims)));
+        pool_json.set("vulkan_driver_budget", Json(pool.vulkan_driver_budget));
 
         // RFC-020 §3's audit, for `engine/tests/pool_invariants.py`: what the
         // pool handed out, and the three counters that must stay zero. They
@@ -1044,17 +1053,14 @@ static spk_status replace_frame(spk_session* session, const spk_image* input,
     uploaded.h = input->height;
     uploaded.w = input->width;
     uploaded.c = input->channels;
-    uploaded.buf = gpu->upload(input->data, uploaded.elements() * sizeof(float), error);
-    bool ok = static_cast<bool>(uploaded.buf);
-    if (ok && input->channels == 3 && !bottom_up) {
-        // Unlike open, replacement already owns the persistent RGB source. A
-        // device copy reuses that allocation instead of replacing the plane.
-        ok = gpu->copy(session->source.buf.get(), 0, uploaded.buf.get(), 0,
-                       session->source.bytes(), error);
-    } else if (ok) {
+    bool ok;
+    if (input->channels == 3 && !bottom_up) {
+        ok = gpu->write(session->source.buf.get(), input->data, session->source.bytes(), error);
+    } else {
+        uploaded.buf = gpu->upload(input->data, uploaded.elements() * sizeof(float), error);
         const uint32_t meta[4] = {uint32_t(uploaded.pixels()), uploaded.c,
                                   uploaded.w, uploaded.h};
-        ok = gpu->dispatch(bottom_up ? "spk_take_rgb_bottom_up" : "spk_take_rgb",
+        ok = uploaded.buf && gpu->dispatch(bottom_up ? "spk_take_rgb_bottom_up" : "spk_take_rgb",
                            {gpu::Arg::buf(uploaded.buf),
                             gpu::Arg::inline_bytes(meta, bottom_up ? 4 : 2),
                             gpu::Arg::buf(session->source.buf)},
@@ -1170,9 +1176,12 @@ bool meter_frame(spk_session* session, Image& small, std::string& error) {
 
 // The session's meter, computed on demand -- whichever render or solve needs
 // it first -- and kept until an upstream field changes. Needs an open frame.
-bool ensure_meter(spk_session* session, Progress* progress, std::string& error) {
-    const std::string key = meter_key(session->params);
-    if (session->meter.valid && session->meter.key == key) return true;
+bool ensure_meter(spk_session* session, Progress* progress, std::string& error,
+                  bool all_methods = true) {
+    std::string key = meter_key(session->params);
+    const auto& method = session->params.camera.auto_exposure_method;
+    if (session->meter.valid && session->meter.key == key &&
+        (session->meter.complete || (!all_methods && session->meter.method == method))) return true;
     const auto mark = [&progress](const char* label,
             std::chrono::steady_clock::time_point begin) {
         if (!progress || !progress->detailed) return;
@@ -1185,10 +1194,12 @@ bool ensure_meter(spk_session* session, Progress* progress, std::string& error) 
     if (!meter_frame(session, small, error)) return false;
     mark("bridge.meter_frame", frame_started);
     const auto measure_started = std::chrono::steady_clock::now();
-    if (!session->pipeline->measure_meter_evs(small, evs, error, progress)) return false;
+    if (!session->pipeline->measure_meter_evs(small, evs, error, progress, all_methods)) return false;
     mark("bridge.measure_meter_evs", measure_started);
     session->meter.valid = true;
-    session->meter.key = key;
+    session->meter.key = std::move(key);
+    session->meter.complete = all_methods;
+    session->meter.method = method;
     session->meter.evs = evs;
     return true;
 }
@@ -1226,7 +1237,13 @@ bool negative_for(spk_session* session, const Tier& tier, Progress* progress, Im
     // Every tier's node applies the frame's one EV (RFC-015 P.1). An explicit
     // manual exposure needs no meter at all, including no unused CPU statistics.
     const CameraParams& camera = session->params.camera;
-    if (camera.auto_exposure && !camera.auto_exposure_locked && !ensure_meter(session, progress, error)) return false;
+#ifdef __APPLE__
+    constexpr bool all_meter_methods = true;
+#else
+    constexpr bool all_meter_methods = false;
+#endif
+    if (camera.auto_exposure && !camera.auto_exposure_locked &&
+        !ensure_meter(session, progress, error, all_meter_methods)) return false;
     session->pipeline->set_auto_exposure_ev(
         camera.auto_exposure ? std::optional<double>(camera.auto_exposure_locked ? camera.auto_exposure_locked_ev
             : session->meter.evs.of(camera.auto_exposure_method))
@@ -1916,6 +1933,9 @@ spk_status spk_set_params(spk_session* session, const char* params_delta_json, c
     // for the same reason the shoot flag is -- afterwards there is nothing to
     // compare against.
     const uint32_t live_edge_before = tier_long_edge(session->params, kTiers[0]);
+    // A rebuild can fail under a device-memory limit. Publish the new
+    // parameters only after the new pipeline has successfully built.
+    std::unique_ptr<Params> next = rebuild ? std::make_unique<Params>() : nullptr;
 
     if (stock_change) {
         // A stock change rebuilds the parameter tree, because it needs a
@@ -1927,7 +1947,7 @@ spk_status spk_set_params(spk_session* session, const char* params_delta_json, c
         const SettingsParams settings = session->params.settings;
         Json current = read_params(session->params);
         for (const auto& kv : delta.fields()) current.set(kv.first, kv.second);
-        Params fresh;
+        Params& fresh = *next;
         std::string error;
         if (!init_params(engine->resources_dir,
                          current.at("film_stock").as_string(),
@@ -1947,19 +1967,21 @@ spk_status spk_set_params(spk_session* session, const char* params_delta_json, c
         // schema row to be read back through.
         apply_product_defaults(fresh, session->product_defaults);
         if (!digest(fresh, engine->neutral_filters, error)) { g_error = error; return SPK_ERR_USER; }
-        session->params = fresh;
     } else {
-        apply_delta(session->params, delta);
+        if (next) *next = session->params;
+        Params& changed = next ? *next : session->params;
+        apply_delta(changed, delta);
         // The one field whose meaning is a preset rather than a number: no
         // digest runs on this path, so the preset is re-read here.
-        if (delta.has("antihalation_removed")) apply_halation_preset(session->params);
+        if (delta.has("antihalation_removed")) apply_halation_preset(changed);
     }
 
     if (rebuild) {
         std::string error;
         auto pipeline = std::make_unique<Pipeline>(engine->gpu, &engine->colour, &engine->blob,
                                                    &engine->setup_cache);
-        if (!pipeline->build(session->params, error)) { g_error = error; return SPK_ERR_USER; }
+        if (!pipeline->build(*next, error)) { g_error = error; return SPK_ERR_USER; }
+        session->params = std::move(*next);
         session->pipeline = std::move(pipeline);
     } else {
         // The live path: written straight onto the pipeline's own copy, which

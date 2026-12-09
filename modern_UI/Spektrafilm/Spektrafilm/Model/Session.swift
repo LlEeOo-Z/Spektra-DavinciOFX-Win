@@ -1,7 +1,7 @@
 //  Session.swift — all application state, on the main actor.
 //
 //  One `Session` per app. It owns the library, the current frame's sidecar,
-//  the renderer, the service client and the scheduler, and it is the only
+//  the renderer, the in-process engine client and the scheduler, and it is the only
 //  thing views bind to. The flows worth knowing:
 //
 //    select(frame)  →  decode (Core Image, off main)  →  the display decode on canvas
@@ -17,7 +17,7 @@
 //                   →  reprint(live)                   →  print on canvas
 //    params edit    →  the develop if the engine does not hold the frame yet,
 //                      else scheduler.request         →  reprint/preview_render
-//    adjustments    →  renderer.layer2 (no service)    →  redraw
+//    adjustments    →  renderer.layer2                →  redraw
 //    decode edit    →  re-decode (both looks)          →  reopen
 //    an edit settles→  reprint(preview resolution)      →  the full render follows
 //    open(folder)   →  Browse, nothing rendered        →  select() enters Print
@@ -870,18 +870,10 @@ final class Session: CanvasHost {
 
     // MARK: undo and the work clock
 
-    private var undoStack: [Sidecar] = []
-    /// The piece each snapshot was taken with, in step with `undoStack`: a
-    /// pair's own edits (its frames, their crops, the spacing) undo with the
-    /// look. Nil for a frame.
-    private var undoPairs: [(url: URL, pair: HalfFramePair)?] = []
-    private var lastUndoAt = Date.distantPast
-    private(set) var workSeconds: Double = 0
-    private var workStarted: Date?
-    private var workClock: Task<Void, Never>?
-    /// Anything that holds the service or the user's attention. Drives the
-    /// elapsed-time readout in the top bar; the service cannot report real
-    /// progress over a blocking stdio transport (see `startClock`).
+    private var editingHistory = EditingHistory()
+    private let workClock = SessionWorkClock()
+    var workSeconds: Double { workClock.seconds }
+    /// Drives the top bar elapsed-time readout during work on a frame.
     var working: Bool { busy || fullPending || exportProgress != nil }
 
     // MARK: engine
@@ -1243,22 +1235,20 @@ final class Session: CanvasHost {
     // The rule that keeps this from being a slow app with a logo: **the boot
     // window must cover work the app has to do anyway.** Nothing here sleeps,
     // nothing is padded, and if the engine is already warm the window is on
-    // screen for a few frames and gone. What it buys is not time — it is that
-    // the ~1.3 s of interpreter start and pipeline construction happens
-    // somewhere the user can see a reason for it, instead of inside their
-    // first photograph.
+    // screen for a few frames and gone. It reports device and pipeline
+    // setup before the first photograph opens.
 
     enum BootPhase: Equatable, Sendable {
-        case starting            // spawning the process, paying imports
+        case starting            // creating the native engine and Metal device
         case warming             // building the pipeline for the sidecar's stocks
         case ready
         case failed(String)
 
-        var label: String {
+        @MainActor var label: String {
             switch self {
-            case .starting: "Starting the render engine…"
-            case .warming: "Preparing the film pipeline…"
-            case .ready: "Ready"
+            case .starting: L("Starting the render engine…", zh: "正在启动渲染引擎…")
+            case .warming: L("Preparing the film pipeline…", zh: "正在准备胶片渲染流程…")
+            case .ready: L("Ready", zh: "就绪")
             case .failed(let why): why
             }
         }
@@ -1299,7 +1289,7 @@ final class Session: CanvasHost {
     /// "transport_version"))` is true and useless.
     static func capabilitiesFailure(_ error: Error) -> String {
         guard let d = error as? DecodingError else {
-            return "The render service did not answer `capabilities`: \(error)"
+            return "The render engine did not provide `capabilities`: \(error)"
         }
         let field: String
         switch d {
@@ -1308,9 +1298,8 @@ final class Session: CanvasHost {
             field = ctx.codingPath.map(\.stringValue).joined(separator: ".")
         default: field = "?"
         }
-        return "The render service's `capabilities` block is missing or malformed "
-             + "at `\(field)`. The app cannot tell which wire it is speaking, so it "
-             + "will not render. See CONTRACT-frontend-backend.md §2."
+        return "The render engine reported an invalid or missing `\(field)` capability. "
+             + "This build will not render. Reinstall SpektraLab with its engine resources."
     }
 
     // MARK: - library
@@ -1657,76 +1646,6 @@ final class Session: CanvasHost {
     }
 
     // MARK: - the load pipeline
-
-    /// Wall-clock for one stage of the open path, logged under
-    /// `SPEKTRAFILM_CANVAS_LOG=1`.
-    ///
-    /// This exists because "opening a frame takes eight seconds" is not
-    /// actionable and points at the wrong half of the app. The render service
-    /// is the visible, instrumented part — it reports `elapsed_ms` and the
-    /// status bar shows it — so a slow open reads as a slow *render*. It was
-    /// not: with the GPU-native core a live reprint is ~20 ms and the eight
-    /// seconds are the client's own RAW decode and the 363 MB TIFF it writes
-    /// to hand the frame over. One line per stage is the difference between
-    /// knowing that and guessing it.
-    /// A **class**, not a struct, and that is load-bearing: one open is one
-    /// instrument, and a develop that joins an open already in flight (Solve
-    /// pressed while the decode is still landing) has to report *that* open's
-    /// stages. Handed by value, the second caller starts from zero and the
-    /// `open` record describes half the path it is supposed to describe — which
-    /// is exactly what RFC-016 §3 asks a record to fix.
-    final class LoadClock {
-        private var last = Date()
-        private var total = Date()
-        private var parts: [String] = []
-        /// The same laps, as record fields (RFC-016 §3 `open`: "carrying the
-        /// LoadClock stages as fields rather than a prose line"). Milliseconds
-        /// as a `Double`, not the integer the stderr line rounds to — a 1 MP
-        /// frame's `preview-texture` is under a millisecond often enough that
-        /// rounding it to 0 would make the field a lie.
-        private(set) var stages: [LogField] = []
-
-        func lap(_ name: String) {
-            let now = Date()
-            let ms = now.timeIntervalSince(last) * 1000
-            parts.append("\(name) \(Int(ms))")
-            stages.append(.init(LoadClock.fieldName(name), ms))
-            last = now
-        }
-
-        func summary() -> String {
-            "open path (ms): " + parts.joined(separator: " · ") +
-            " · TOTAL \(Int(Date().timeIntervalSince(total) * 1000))"
-        }
-
-        func totalMs() -> Double { Date().timeIntervalSince(total) * 1000 }
-
-        /// Session setup a cold frame has to pay again before a print can be
-        /// restored or recomputed.
-        var setupMs: Double {
-            let wanted = Set([
-                Self.fieldName("decode"),
-                Self.fieldName("frame"),
-                Self.fieldName("engine.open"),
-                Self.fieldName("solve"),
-            ])
-            return stages.filter { wanted.contains($0.name) }.reduce(0) { total, field in
-                switch field.value {
-                case .double(let value): total + value
-                case .int(let value): total + Double(value)
-                case .string, .bool: total
-                }
-            }
-        }
-
-        /// `engine.open` → `engine_open_ms`. The log's keys are snake_case and
-        /// greppable; the stderr line keeps the engine's own spelling, because
-        /// `AGENTS.md` documents it and people grep for it.
-        static func fieldName(_ stage: String) -> String {
-            stage.replacingOccurrences(of: "-", with: "_")
-                 .replacingOccurrences(of: ".", with: "_") + "_ms"
-        }
-    }
 
     /// Cancel the task keyed to the current frame/decode and invalidate its
     /// token so a late cancellation cannot clear a newer task's state.
@@ -3820,23 +3739,18 @@ final class Session: CanvasHost {
     /// Snapshot before a mutation, coalesced. A slider drag sets its value
     /// dozens of times and only the state before the drag is worth keeping.
     private func pushUndo() {
-        let now = Date()
-        guard now.timeIntervalSince(lastUndoAt) > 0.5 else { return }
-        lastUndoAt = now
-        undoStack.append(sidecar)
-        undoPairs.append(pair.flatMap { p in selection.map { ($0, p) } })
-        if undoStack.count > 60 { undoStack.removeFirst(); undoPairs.removeFirst() }
+        editingHistory.record(sidecar, pairSnapshot: pair.flatMap { p in selection.map { ($0, p) } })
     }
 
-    var canUndo: Bool { !undoStack.isEmpty }
+    var canUndo: Bool { editingHistory.count > 0 }
 
     /// Undo is a deterministic re-render from a snapshot: the params are tiny,
     /// the service never needs to know, and grain is baked into its cached
     /// negative so a reprint is stable (HANDOFF §5).
     func undo() {
-        guard !batchExporting, selection != nil, let previous = undoStack.popLast() else { return }
+        guard !batchExporting, selection != nil, let entry = editingHistory.popLast() else { return }
         let current = sidecar
-        let piece = undoPairs.popLast() ?? nil
+        let previous = entry.sidecar
         sidecar = previous
         pushLayer2(previous.adjustments)
         renderer.geometry = canvasGeometry
@@ -3844,7 +3758,8 @@ final class Session: CanvasHost {
         syncMasks()
         // The piece as it was, if this step changed it: its file goes back and
         // the pair is laid out again.
-        if let piece, let url = selection, piece.url == url, let now = pair, now != piece.pair {
+        if let piece = entry.pairSnapshot, let url = selection, piece.url == url,
+           let now = pair, now != piece.pair {
             try? piece.pair.save(to: url)
             // A crop gesture's picture is of the piece this step takes back.
             pairPlacementTask?.cancel()
@@ -3859,8 +3774,7 @@ final class Session: CanvasHost {
             scheduleReopen()
             markStale()
             scheduleSave()
-            lastUndoAt = .distantPast
-            status = "Undo — \(undoStack.count) step\(undoStack.count == 1 ? "" : "s") left."
+            finishUndo()
             return
         }
         if current.decode != previous.decode {
@@ -3871,8 +3785,14 @@ final class Session: CanvasHost {
         }
         markStale()
         scheduleSave()
-        lastUndoAt = .distantPast
-        status = "Undo — \(undoStack.count) step\(undoStack.count == 1 ? "" : "s") left."
+        finishUndo()
+    }
+
+    private func finishUndo() {
+        editingHistory.beginStep()
+        let remaining = editingHistory.count
+        status = L("Undo — \(remaining) step\(remaining == 1 ? "" : "s") left.",
+                   zh: "已撤销。还可撤销 \(remaining) 步。")
     }
 
     var canCopySettings: Bool { selection != nil && !clipboardGroups.isEmpty }
@@ -4025,13 +3945,13 @@ final class Session: CanvasHost {
     /// means "solve" would visibly not solve.
     func solveNow() {
         guard serviceReady, selection != nil else {
-            status = "The render service is not running."; return
+            status = L("The render engine is unavailable.", zh: "渲染引擎不可用。"); return
         }
         guard !busy else { return }
         wantsDevelop = true
         busy = true
         startClock()
-        status = "Solving…"
+        status = L("Solving…", zh: "正在求解…")
         Task {
             defer { busy = false }
             do {
@@ -4043,7 +3963,8 @@ final class Session: CanvasHost {
                 let rr = try await client.render(.reprint, RenderRequest(sessionID: sid))
                 guard serviceSessionID == sid else { return }
                 applyRender(rr, generation: serviceGeneration)
-                status = "Solved  ·  reprint \(Int(rr.response.elapsedMs)) ms"
+                let milliseconds = Int(rr.response.elapsedMs)
+                status = L("Solved  ·  reprint \(milliseconds) ms", zh: "已求解  ·  印相耗时 \(milliseconds) ms")
                 scheduleSave()
             } catch {
                 noteFailure(error, operation: "solve", frame: selection?.lastPathComponent)
@@ -4072,9 +3993,8 @@ final class Session: CanvasHost {
         serviceGeneration = scheduler.reset(sessionID: sid, params: p)
     }
 
-    /// The Python process can die; `ServiceClient.start()` is idempotent, so a
-    /// restart is a stop and a reload from the sidecar (HANDOFF §5).
-    func restartService() {
+    /// Recreate the in-process engine and reload the selected frame.
+    func restartEngine() {
         loadTask?.cancel()
         // A develop in flight belongs to the engine that is being stopped.
         developTask?.cancel(); developTask = nil
@@ -4082,15 +4002,18 @@ final class Session: CanvasHost {
             await client.stop()
             serviceReady = false
             releaseEngineAccounting()
-        serviceSessionID = nil
-        engineFraming = nil
+            serviceSessionID = nil
+            engineFraming = nil
             scheduler.invalidate()
             renderer.dropFullRender()
             renderer.store.dropFullRender()
             cancelNativeOriginal()
             decodedGeneration = 0
-            guard let url = selection else { status = "Render service stopped."; return }
-            status = "Restarting the render service…"
+            guard let url = selection else {
+                status = L("Render engine stopped.", zh: "渲染引擎已停止。")
+                return
+            }
+            status = L("Restarting the render engine…", zh: "正在重新启动渲染引擎…")
             let gen = pipeline.supersede()
             loadTask = Task { await load(url, generation: gen) }
         }
@@ -4186,25 +4109,8 @@ final class Session: CanvasHost {
         log.info(.open, mode, fields)
     }
 
-    /// Elapsed time for the current piece of work. The service cannot report
-    /// real progress: `reprint` does not return until the render is finished,
-    /// and the transport is single-flight, so `progress` can never be polled
-    /// while a render is in flight. Elapsed time is the honest substitute.
     private func startClock() {
-        guard workClock == nil else { return }
-        workStarted = Date()
-        workSeconds = 0
-        workClock = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(200))
-                guard let self else { return }
-                if let start = self.workStarted { self.workSeconds = Date().timeIntervalSince(start) }
-                if !self.working { break }
-            }
-            self?.workClock = nil
-            self?.workStarted = nil
-            self?.workSeconds = 0
-        }
+        workClock.start { [weak self] in self?.working == true }
     }
 
     // MARK: - reset helpers
@@ -4461,7 +4367,7 @@ extension Session {
         // A slider drag is one undo step (`pushUndo` coalesces); adding,
         // removing or swapping a frame is a step of its own however fast it
         // follows the last.
-        if step { lastUndoAt = .distantPast }
+        if step { editingHistory.beginStep() }
         pushUndo()
         do { try p.save(to: url) } catch {
             noteFailure(error, operation: "pair", frame: url.lastPathComponent)
@@ -4819,7 +4725,7 @@ extension Session {
         guard pair?[drag.side]?.placement != drag.live else { pairDrag = nil; return }
         drag.settling = true
         pairDrag = drag
-        lastUndoAt = .distantPast
+        editingHistory.beginStep()
         setPlacement(drag.side) { $0 = drag.live }
         // Never left up for good: a develop that fails says so elsewhere.
         pairPlacementTask = Task {

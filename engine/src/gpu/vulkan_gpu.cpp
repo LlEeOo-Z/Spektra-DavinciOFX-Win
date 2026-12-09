@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -54,6 +55,18 @@ struct Buffer {
 namespace {
 
 constexpr uint32_t kWorkgroup = 256;
+constexpr VkDeviceSize kMiB = 1024 * 1024;
+
+template <typename Enumerate>
+bool has_extension(Enumerate enumerate, const char* name) {
+    uint32_t count = 0;
+    if (enumerate(&count, nullptr) != VK_SUCCESS || count == 0) return false;
+    std::vector<VkExtensionProperties> extensions(count);
+    if (enumerate(&count, extensions.data()) != VK_SUCCESS) return false;
+    return std::any_of(extensions.begin(), extensions.end(), [name](const auto& extension) {
+        return std::strcmp(extension.extensionName, name) == 0;
+    });
+}
 
 std::mutex& profile_log_mutex() { static std::mutex value; return value; }
 
@@ -250,6 +263,14 @@ public:
         VkInstanceCreateInfo create{};
         create.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
         create.pApplicationInfo = &app;
+        const char* properties2 = VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME;
+        const bool has_properties2 = has_extension([](uint32_t* count, VkExtensionProperties* out) {
+            return vkEnumerateInstanceExtensionProperties(nullptr, count, out);
+        }, properties2);
+        if (has_properties2) {
+            create.enabledExtensionCount = 1;
+            create.ppEnabledExtensionNames = &properties2;
+        }
         VkResult result = vkCreateInstance(&create, nullptr, &instance_);
         if (result != VK_SUCCESS) { error = vk_error("vkCreateInstance", result); return false; }
         // Instance-level loading only: every device function then goes through
@@ -315,6 +336,21 @@ public:
             return false;
         }
         vkGetPhysicalDeviceMemoryProperties(physical_, &memory_properties_);
+        if (const char* limit = std::getenv("SPEKTRALAB_VULKAN_VRAM_LIMIT_MIB")) {
+            VkDeviceSize mib = 0;
+            const auto* end = limit + std::strlen(limit);
+            auto parsed = std::from_chars(limit, end, mib);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || mib > UINT64_MAX / kMiB) {
+                error = "SPEKTRALAB_VULKAN_VRAM_LIMIT_MIB must be a nonnegative integer in MiB";
+                return false;
+            }
+            local_limit_ = mib * kMiB;
+        }
+        const char* budget_extension = VK_EXT_MEMORY_BUDGET_EXTENSION_NAME;
+        use_driver_budget_ = has_properties2 && vkGetPhysicalDeviceMemoryProperties2KHR &&
+            has_extension([this](uint32_t* count, VkExtensionProperties* out) {
+                return vkEnumerateDeviceExtensionProperties(physical_, nullptr, count, out);
+            }, budget_extension);
 
         const float priority = 1.0f;
         VkDeviceQueueCreateInfo queue_create{};
@@ -326,6 +362,10 @@ public:
         device_create.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
         device_create.queueCreateInfoCount = 1;
         device_create.pQueueCreateInfos = &queue_create;
+        if (use_driver_budget_) {
+            device_create.enabledExtensionCount = 1;
+            device_create.ppEnabledExtensionNames = &budget_extension;
+        }
         result = vkCreateDevice(physical_, &device_create, nullptr, &device_);
         if (result != VK_SUCCESS) { error = vk_error("vkCreateDevice", result); return false; }
         vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
@@ -496,6 +536,18 @@ public:
         ++profile_frame_;
         std::lock_guard<std::mutex> lock(buffers_mutex_);
         frame_high_water_ = 0;
+        if (use_driver_budget_) {
+            const auto budget = query_budget();
+            for (uint32_t heap = 0; heap < memory_properties_.memoryHeapCount; ++heap) {
+                if (!is_local(heap) || budget.heapUsage[heap] <= budget.heapBudget[heap]) continue;
+                auto excess = budget.heapUsage[heap] - budget.heapBudget[heap];
+                while (excess) {
+                    const auto freed = reclaim_idle_local(heap);
+                    if (!freed) break;
+                    excess = space_left(excess, freed);
+                }
+            }
+        }
     }
     void end_frame() override {
         std::lock_guard<std::mutex> lock(dispatch_mutex_);
@@ -521,6 +573,13 @@ public:
     }
     BufferRef upload(const void* data, size_t bytes, std::string& error) override {
         return upload_bytes(data, bytes, false, error);
+    }
+    bool write(Buffer* dst, const void* data, size_t bytes, std::string& error) override {
+        if (!dst || !data || !bytes || bytes > dst->bytes || bytes % 4 != 0) {
+            error = "invalid Vulkan buffer write";
+            return false;
+        }
+        return upload_to_buffer(dst, data, nullptr, bytes, error);
     }
     BufferRef upload_f32(const double* data, size_t count, std::string& error) override {
         return upload_narrowed(data, count, false, error);
@@ -842,6 +901,17 @@ public:
         out.vulkan_recorded_ops = recorded_ops_.load();
         out.vulkan_batch_pending_ops = pending_ops_.load();
         out.vulkan_host_scratch_bytes = host_scratch_bytes_.load();
+        out.vulkan_local_limit_bytes = local_limit_;
+        out.vulkan_local_allocated_bytes = local_allocated();
+        out.vulkan_budget_reclaims = budget_reclaims_;
+        out.vulkan_driver_budget = use_driver_budget_;
+        const auto budget = query_budget();
+        for (uint32_t heap = 0; heap < memory_properties_.memoryHeapCount; ++heap) {
+            if (!is_local(heap)) continue;
+            out.vulkan_local_capacity_bytes += memory_properties_.memoryHeaps[heap].size;
+            out.vulkan_local_budget_bytes += budget.heapBudget[heap];
+            out.vulkan_local_usage_bytes += budget.heapUsage[heap];
+        }
         out.frame_high_water_bytes = frame_high_water_;
         for (const Buffer* b : buffers_) {
             if (b->persistent || b->cached_plane) {
@@ -1195,14 +1265,19 @@ private:
     BufferRef upload_data(const void* raw, const double* narrow, size_t bytes,
                           bool persistent, std::string& error) {
         if (bytes % 4) { error = "Vulkan upload size must be 4-byte aligned"; return {}; }
-        const auto start = diagnostic_start();
         BufferRef out = allocate(bytes, persistent, error);
-        if (!out) return {};
+        if (!out || !upload_to_buffer(out.get(), raw, narrow, bytes, error)) return {};
+        return out;
+    }
+
+    bool upload_to_buffer(Buffer* dst, const void* raw, const double* narrow,
+                          size_t bytes, std::string& error) {
+        const auto start = diagnostic_start();
         std::lock_guard<std::mutex> lock(dispatch_mutex_);
-        if (!prepare_batch(error)) return {};
+        if (!prepare_batch(error)) return false;
         if (batch_enabled_) {
             HostSlice slice;
-            if (!host_slice(bytes, slice, error)) return {};
+            if (!host_slice(bytes, slice, error)) return false;
             const auto copied = timestamp_pool_ ? Clock::now() : Clock::time_point{};
             void* destination = static_cast<char*>(slice.buffer->mapped) + slice.offset;
             if (narrow) {
@@ -1210,7 +1285,7 @@ private:
                 for (size_t i=0; i<bytes/sizeof(float); ++i) dst[i] = float(narrow[i]);
             } else std::memcpy(destination, raw, bytes);
             profile_host_copy("Vulkan upload CPU copy", copied);
-            if (!mapped_range(*slice.buffer, slice.offset+bytes, true, error)) return {};
+            if (!mapped_range(*slice.buffer, slice.offset+bytes, true, error)) return false;
             if (!record_work([&](VkCommandBuffer command) {
                 device_barrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
                 VkBufferMemoryBarrier host{};
@@ -1224,13 +1299,13 @@ private:
                 vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_HOST_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
                     0,0,nullptr,1,&host,0,nullptr);
                 VkBufferCopy range{VkDeviceSize(slice.offset),0,VkDeviceSize(bytes)};
-                vkCmdCopyBuffer(command,slice.buffer->handle,out.get()->handle,1,&range);
+                vkCmdCopyBuffer(command,slice.buffer->handle,dst->handle,1,&range);
                 transfer_written(command);
-            },"Vulkan upload",error,"",{out.get()})) return {};
+            },"Vulkan upload",error,"",{dst})) return false;
             transfer_timing("upload",bytes,start);
-            return out;
+            return true;
         }
-        if (!ensure_staging(upload_staging_, bytes, false, error)) return {};
+        if (!ensure_staging(upload_staging_, bytes, false, error)) return false;
         const auto copied = timestamp_pool_ ? Clock::now() : Clock::time_point{};
         if (narrow) {
             float* dst = static_cast<float*>(upload_staging_.mapped);
@@ -1239,7 +1314,7 @@ private:
             std::memcpy(upload_staging_.mapped, raw, bytes);
         }
         profile_host_copy("Vulkan upload CPU copy", copied);
-        if (!mapped_range(upload_staging_, bytes, true, error)) return {};
+        if (!mapped_range(upload_staging_, bytes, true, error)) return false;
         if (!submit_sync([&](VkCommandBuffer command) {
                 device_barrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
                 VkBufferMemoryBarrier host{};
@@ -1254,11 +1329,11 @@ private:
                 vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_HOST_BIT,
                                      VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &host, 0, nullptr);
                 VkBufferCopy range{0, 0, VkDeviceSize(bytes)};
-                vkCmdCopyBuffer(command, upload_staging_.handle, out.get()->handle, 1, &range);
+                vkCmdCopyBuffer(command, upload_staging_.handle, dst->handle, 1, &range);
                 transfer_written(command);
-            }, "Vulkan upload", error)) return {};
+            }, "Vulkan upload", error)) return false;
         transfer_timing("upload", bytes, start);
-        return out;
+        return true;
     }
 
     BufferRef allocate(size_t bytes, bool persistent, std::string& error) {
@@ -1302,6 +1377,73 @@ private:
         for (const Buffer* b : buffers_)
             if (!b->persistent && !b->cached_plane && b->refs) live += b->bytes;
         frame_high_water_ = std::max(frame_high_water_, live);
+    }
+
+    bool is_local(uint32_t heap) const {
+        return (memory_properties_.memoryHeaps[heap].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) != 0;
+    }
+
+    VkDeviceSize local_allocated() const {
+        VkDeviceSize bytes = 0;
+        for (uint32_t heap = 0; heap < memory_properties_.memoryHeapCount; ++heap)
+            if (is_local(heap)) bytes += allocated_[heap].load();
+        return bytes;
+    }
+
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT query_budget() const {
+        VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{};
+        budget.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
+        if (use_driver_budget_) {
+            VkPhysicalDeviceMemoryProperties2 props{};
+            props.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2;
+            props.pNext = &budget;
+            vkGetPhysicalDeviceMemoryProperties2KHR(physical_, &props);
+        }
+        for (uint32_t heap = 0; heap < memory_properties_.memoryHeapCount; ++heap) {
+            const auto size = memory_properties_.memoryHeaps[heap].size;
+            budget.heapBudget[heap] = use_driver_budget_ ? std::min(size, budget.heapBudget[heap]) : size;
+            budget.heapUsage[heap] = std::max(allocated_[heap].load(), budget.heapUsage[heap]);
+        }
+        return budget;
+    }
+
+    static VkDeviceSize space_left(VkDeviceSize limit, VkDeviceSize used) {
+        return limit > used ? limit - used : 0;
+    }
+
+    // The caller holds buffers_mutex_. Never reclaim a live or recorded
+    // plane. Outstanding commands can reuse their ordered scratch normally.
+    VkDeviceSize reclaim_idle_local(uint32_t heap) {
+        auto best = buffers_.end();
+        for (auto it = buffers_.begin(); it != buffers_.end(); ++it) {
+            const auto* buffer = *it;
+            if (buffer->refs || buffer->queued || buffer->persistent) continue;
+            const uint32_t candidate = memory_properties_.memoryTypes[buffer->memory_type].heapIndex;
+            if (!is_local(candidate) || (heap != UINT32_MAX && candidate != heap)) continue;
+            if (best == buffers_.end() || (*best)->allocation_bytes < buffer->allocation_bytes) best = it;
+        }
+        if (best == buffers_.end()) return 0;
+        const auto bytes = (*best)->allocation_bytes;
+        destroy_buffer(*best);
+        delete *best;
+        buffers_.erase(best);
+        ++budget_reclaims_;
+        return bytes;
+    }
+
+    bool make_local_room(uint32_t heap, VkDeviceSize bytes, std::string& error) {
+        for (;;) {
+            const auto budget = query_budget();
+            const auto heap_room = space_left(budget.heapBudget[heap], budget.heapUsage[heap]);
+            const auto limit_room = local_limit_ ? space_left(local_limit_, local_allocated()) : UINT64_MAX;
+            if (bytes <= std::min(heap_room, limit_room)) return true;
+            if (!reclaim_idle_local(bytes > heap_room ? heap : UINT32_MAX)) {
+                error = "Vulkan device-local memory budget exceeded: requested " +
+                    std::to_string(bytes) + " bytes with " + std::to_string(std::min(heap_room, limit_room)) +
+                    " bytes available";
+                return false;
+            }
+        }
     }
 
     bool create_buffer(Buffer& b, std::string& error, bool staging = false, bool readback = false,
@@ -1351,8 +1493,20 @@ private:
         b.memory_type = memory_index;
         b.memory_flags = memory_properties_.memoryTypes[memory_index].propertyFlags;
         b.allocation_bytes = requirements.size;
+        const auto heap = memory_properties_.memoryTypes[memory_index].heapIndex;
+        // Compute allocations arrive under buffers_mutex_. Host staging
+        // usually uses a different heap, but can share it on integrated GPUs.
+        std::unique_lock<std::mutex> memory_lock(buffers_mutex_, std::defer_lock);
+        if (staging || host_storage) memory_lock.lock();
+        if (is_local(heap) && !make_local_room(heap, requirements.size, error)) {
+            destroy_buffer(&b);
+            return false;
+        }
         result = vkAllocateMemory(device_, &allocate_info, nullptr, &b.memory);
-        if (result == VK_SUCCESS) result = vkBindBufferMemory(device_, b.handle, b.memory, 0);
+        if (result == VK_SUCCESS) {
+            allocated_[heap] += requirements.size;
+            result = vkBindBufferMemory(device_, b.handle, b.memory, 0);
+        }
         if (result == VK_SUCCESS && (staging || host_storage))
             result = vkMapMemory(device_, b.memory, 0, VK_WHOLE_SIZE, 0, &b.mapped);
         if (result != VK_SUCCESS) {
@@ -1375,7 +1529,10 @@ private:
     void destroy_buffer(Buffer* b) {
         if (b->mapped) vkUnmapMemory(device_, b->memory);
         if (b->handle) vkDestroyBuffer(device_, b->handle, nullptr);
-        if (b->memory) vkFreeMemory(device_, b->memory, nullptr);
+        if (b->memory) {
+            vkFreeMemory(device_, b->memory, nullptr);
+            allocated_[memory_properties_.memoryTypes[b->memory_type].heapIndex] -= b->allocation_bytes;
+        }
         b->mapped = nullptr;
         b->handle = VK_NULL_HANDLE;
         b->memory = VK_NULL_HANDLE;
@@ -1465,6 +1622,10 @@ private:
     // -1 not yet probed, 1 fused fma, 0 unfused (accepted on a CPU device only).
     int fused_fma_ = -1;
     VkPhysicalDeviceMemoryProperties memory_properties_{};
+    std::array<std::atomic<VkDeviceSize>, VK_MAX_MEMORY_HEAPS> allocated_{};
+    VkDeviceSize local_limit_ = 0;
+    uint64_t budget_reclaims_ = 0;
+    bool use_driver_budget_ = false;
     VkDevice device_ = VK_NULL_HANDLE;
     VkQueue queue_ = VK_NULL_HANDLE;
     uint32_t queue_family_ = 0;

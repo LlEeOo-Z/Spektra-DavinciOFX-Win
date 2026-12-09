@@ -1,5 +1,8 @@
 # 把 SpektraLab 的胶片链搬进 DaVinci Resolve（Windows）
 
+> 本文保留 OFX 实现前的设计推演。插件的当前构建和使用方法见
+> [OFX 指南](../ofx/README.md)，宿主实测见 [项目交接记录](PROJECT-HANDOFF.zh-CN.md)。
+
 > **目标**：用这套光谱胶片模型给 log 视频调色，并把某一款胶片 + 相纸的 look **固定下来**，在 Resolve 里可重复、可交付。
 > **读者**：决定要不要做、怎么做的人；以及真正动手的工程师。
 > **结论先行**：不要一上来写 OFX + Vulkan。按 **LUT → DCTL → OFX** 三段走；如果"锁死一个胶片色彩"是核心诉求，第一阶段的 LUT 就能交付 80% 的价值。
@@ -171,7 +174,9 @@ OFX 可能只请求画面的一部分（ROI）。对策：无界效果强制整�
 ### D. 性能
 
 **D1. 4K 24p 的预算是 41.7 ms/帧**
-引擎 45 MP 全图约 0.87 s（约 19 ms/MP）；4K 8.3 MP 约 160 ms/帧，约 6 fps。对策：预览用 1080p/半分辨率，最终渲染用 full；或者把点运算搬到 GPU、空间效果只在渲染时跑。
+早期规划参考了上游 M3 Max 上 45 MP 的 Metal 单图耗时。Resolve 的 4K 帧率
+取决于插件所在显卡、节点设置、帧传输和宿主编解码，需要用固定素材实测。
+[历史 Metal 测量条件](../ARCHITECTURE.md#87-speed-and-size-measured)
 
 **D2. 81 波长 × 2 次积分 + 多 pass 带宽**
 每像素约 500 flops，4K24 约 100 GFLOP/s，现代 GPU 能算；真正的瓶颈是十几个 pass 的显存带宽和每帧的 setup 开销。

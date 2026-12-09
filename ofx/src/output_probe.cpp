@@ -111,6 +111,22 @@ void check_full_output(bool floating) {
 
 int main() {
     try {
+        // Odd-width, reversed rows exercise all vector lanes and the scalar
+        // tail. The RGBA hash still includes the source alpha.
+        const float low[] = {-0.0f, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20};
+        const float high[] = {21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40};
+        const float* rows[] = {high, low};
+        std::vector<uint64_t> hashes;
+        float packed[32] = {};
+        packed[0] = packed[31] = 91.f;
+        const auto original_hash = hash_ofx_rows(rows, 5, 2, nullptr, hashes);
+        if (hash_ofx_rows(rows, 5, 2, packed + 1, hashes, true) != original_hash ||
+            packed[0] != 91.f || packed[31] != 91.f)
+            throw std::runtime_error("packed input changed the source key or wrote past RGB storage");
+        for (size_t row = 0; row < 2; ++row)
+            for (size_t x = 0; x < 5; ++x)
+                if (std::memcmp(packed + 1 + row * 15 + x * 3, rows[row] + x * 4, 3 * sizeof(float)))
+                    throw std::runtime_error("packed input changed RGB bits");
         using namespace spektralab::ofx::ui;
         if (!chinese_preferences("<Language>zh_CN</Language>", false) ||
             !chinese_preferences("<Language>Chinese (Traditional)</Language>", false) ||

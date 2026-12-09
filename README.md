@@ -1,10 +1,18 @@
-# SpektraLab™
+# Spektra-DavinciOFX-Win
 
-**English** · [简体中文](README.zh-CN.md) · [spektralab.app](https://spektralab.app)
+**English** · [简体中文](README.zh-CN.md)
 
-A film and print simulator for macOS. Open a RAW, pick a film and a paper,
-and get a physically modelled print — grain, halation, couplers, the enlarger's
-filter pack — in about a second.
+This repository develops the **SpektraLab OpenFX plug-in for DaVinci Resolve
+on Windows**. Start with the [OFX build and installation guide](ofx/README.md)
+or the [Chinese introduction](docs/OFX-INTRO.zh-CN.md). Development is on
+`main`. The shared C++ engine and the other frontends from the source snapshot
+are also here. Their supported operations and validation differ by backend.
+
+## Upstream macOS desktop app
+
+A film and print simulator for macOS. Open a RAW and pick a film and paper to
+render a physically modelled print with grain, halation, couplers and enlarger
+filtration.
 
 ![SpektraLab: Lower Manhattan on Kodak Portra 160, printed on Kodak Vision 2383](screenshots/Screenshot_English.png)
 
@@ -12,8 +20,8 @@ filter pack — in about a second.
   dye layers and the paper's, the way a darkroom does it.
 - **Physical units.** Tell it the negative is 120 or 35 mm and the grain,
   halation and coupler diffusion scale with the frame in micrometres.
-- **Fast.** A C++ Metal engine compiled into the app: a 45 MP reprint in
-  ~0.01 s at preview size, a full-resolution render in under a second.
+- **Metal engine.** The macOS app compiles the C++ engine directly into
+  the binary. [Historical reference timings](ARCHITECTURE.md#87-speed-and-size-measured)
 - **One colour pipeline.** ProPhoto RGB throughout; each export is gamut-mapped
   once into the space you ask for, and proofed before it is written.
 - **The film itself.** Film Edge prints the frame on its own strip — rebate,
@@ -29,10 +37,10 @@ filter pack — in about a second.
 |---|---|
 | ![Before and after](screenshots/natural_halation.png) | ![Grain at 1:1](screenshots/physically_accurate_grain.png) |
 
-## Install
+### Install the upstream macOS app
 
-Download the DMG from [spektralab.app](https://spektralab.app) or
-[Releases](https://github.com/JamesQiu2005/SpektraLab/releases), open it and
+Download the DMG from [spektralab.app](https://spektralab.app) or the
+[upstream macOS releases](https://github.com/JamesQiu2005/SpektraLab/releases), open it and
 drag SpektraLab to Applications. It is signed with a Developer ID and
 notarised by Apple, so it opens like any other app.
 
@@ -85,7 +93,7 @@ the pointer. A pair is one item in the filmstrip and exports as one picture.
 Drag a thumbnail along the filmstrip to reorder a folder; the order is kept for
 that folder. A file dropped from Finder still opens and edits.
 
-## Build
+## Build the macOS app
 
 Xcode 26.6.
 
@@ -100,30 +108,35 @@ Re-run `engine/build.sh bundle` whenever `engine/resources/` changes. If Xcode
 suddenly cannot find `metal`, clean the build folder (⇧⌘K): the Metal
 toolchain's mount path changed under a cached build.
 
-## Test
+## Test the macOS app
 
 ```bash
+cd modern_UI/Spektrafilm
 xcodebuild -project Spektrafilm.xcodeproj -scheme SpektrafilmTests \
-           -derivedDataPath build/DerivedData test       # ~550 tests, ~6 min
+           -derivedDataPath build/DerivedData test
 ```
 
-Camera fixtures come from the upstream `spektrafilm` repository through a
-`tests` symlink (`ln -s ../spektrafilm/tests tests`). Without it 25 cases skip
-and the run still reports 0 failures in ~20 s — trust the duration.
+Provide licensed camera fixtures through a `tests/` symlink at the repository
+root to run cases that require them. These files are outside this source
+snapshot. Record the actual test and skip counts from the test result for the
+checked-out revision. [Verification and external fixtures](ARCHITECTURE.md#9-verification)
 
 ## Layout
 
 | | |
 |---|---|
 | `modern_UI/Spektrafilm/` | the app: SwiftUI, AppKit, Metal |
-| `engine/` | the C++20 render engine, its MSL kernels and C ABI |
-| `engine/resources/` | baked constants, 28 film and paper profiles, print LUTs |
+| `engine/` | shared C++20 pipeline, Metal/MSL and Vulkan/GLSL kernels, C ABI |
+| `engine/resources/` | tracked baked constants, material profiles and print LUTs |
+| `ofx/` | Windows Resolve OpenFX plug-in and bridge probes |
+| `resolve/` | Resolve print-LUT tools and demo inputs |
+| `windows_UI/` and `desktop/` | Qt Quick and Tauri desktop frontends |
 | `ARCHITECTURE.md` | how it fits together — start here |
 | `AGENTS.md` | conventions and the traps that cost real time |
 
 ## Windows development
 
-This branch also contains a C++/Vulkan backend, native LibRaw decoding,
+The source tree also contains a C++/Vulkan backend, native LibRaw decoding,
 RGB16 TIFF export and Windows desktop viewers.
 See the [Windows build guide](engine/WINDOWS.md) and
 [feature coverage](engine/WINDOWS_FEATURE_COVERAGE.md) for the tested scope.
@@ -135,9 +148,8 @@ The macOS product described above has additional interface and display features.
 
 Pull requests are welcome. Three rules:
 
-- **Windows and Linux work goes to the `Windows_Linux` branch, never to `main`.**
-  `main` is the macOS product; a Windows- or Linux-related pull request against
-  it will be closed and asked to retarget.
+- **Target `main` in this repository.** The upstream desktop repository has a
+  separate branch policy.
 - **Split your work into reviewable commits.** One commit per change, each with
   a message that says what it does and why. A single commit that dumps a whole
   feature, a rename and a reformat together cannot be reviewed and will not be

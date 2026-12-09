@@ -226,7 +226,8 @@ struct CurveEditor: View {
                 // not asking about a point.
                 guard let i = curve.index(near: unit, in: size) else { return }
 
-                let item = NSMenuItem(title: "Delete point", action: #selector(fire(_:)), keyEquivalent: "")
+                let item = NSMenuItem(title: L("Delete point", zh: "删除控制点"),
+                                      action: #selector(fire(_:)), keyEquivalent: "")
                 item.target = self
                 item.representedObject = i
                 // The ends are the curve's domain; the menu says so by being

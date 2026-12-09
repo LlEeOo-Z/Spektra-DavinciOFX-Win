@@ -1,10 +1,8 @@
 //  BootWindow.swift — the small window the app shows while the engine starts.
 //
 //  Photoshop and Capture One both do this, and the reason is not decoration:
-//  a photo application has a fixed, unavoidable amount of setup — here the
-//  Python interpreter, numpy/MLX imports, the Metal device, and the pipeline
-//  for one film/paper pair — and doing it silently behind an empty editor
-//  makes a working app look broken.
+//  the app sets up its Metal device and the pipeline for one film and paper
+//  pair before the first render. The boot window reports that work.
 //
 //  **The rule.** This window covers work the app has to do anyway. Nothing in
 //  it sleeps and nothing is padded; if the engine is already warm it is on
@@ -28,14 +26,14 @@ struct BootWindow: View {
             Text("SpektraLab")
                 .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(Theme.text)
-            Text("film simulation")
+            Text(L("film simulation", zh: "胶片模拟"))
                 .font(Theme.Font.caption)
                 .foregroundStyle(Theme.dim)
                 .padding(.top, 2)
             Spacer(minLength: 0)
 
             // The progress line. `.failed` is deliberately not a dead end —
-            // the editor's blocking panel (contract §2) is where a service
+            // the editor's blocking panel (contract §2) is where an engine
             // problem is explained and where the restart button is, so boot
             // hands over rather than trapping the user here.
             HStack(spacing: 7) {
@@ -54,8 +52,8 @@ struct BootWindow: View {
                 if let core = session.renderCore {
                     Text(core.uppercased())
                         .font(Theme.Font.caption.monospaced())
-                        .foregroundStyle(core == "metal" ? Theme.accent : Theme.dim)
-                        .help("The executor the render service started with.")
+                        .foregroundStyle(core == "native-metal" ? Theme.accent : Theme.dim)
+                        .help(L("The active render engine backend.", zh: "当前使用的渲染后端。"))
                 }
             }
             .padding(.horizontal, 18)

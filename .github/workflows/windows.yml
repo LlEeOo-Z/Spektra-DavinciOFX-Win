@@ -1,0 +1,100 @@
+# Native Windows builds and CPU checks. Resolve and GPU rendering are validated separately.
+name: Windows OFX and Qt
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows ${{ matrix.component }}
+    runs-on: windows-2022
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [OFX, Qt]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: KhronosGroup/Vulkan-Headers
+          ref: b5c8f996196ba4aa6d8f97e52b5d3b6e70f7e4e2
+          path: build/deps/Vulkan-Headers
+          persist-credentials: false
+
+      - name: Install the pinned GLSL compiler
+        shell: pwsh
+        run: |
+          $archive = 'build/deps/glslang.zip'
+          $release = 'https://github.com/KhronosGroup/glslang/releases/download/16.6.0'
+          Invoke-WebRequest "$release/glslang-16.6.0-windows-x86_64-release.zip" -OutFile $archive
+          $sha256 = '82bf434e69b9bb4829de7e2b4bc2c5e7a7861e53d66cf75e5cc70f5f694a8d9b'
+          if ((Get-FileHash $archive).Hash -ne $sha256) { throw 'glslang release checksum mismatch' }
+          Expand-Archive -LiteralPath $archive -DestinationPath build/deps/glslang
+          & build/deps/glslang/bin/glslang.exe --version
+
+      - name: Build the OFX engine and CPU test binaries (MSVC)
+        if: matrix.component == 'OFX'
+        shell: pwsh
+        run: |
+          $shaderCompiler = (Resolve-Path build/deps/glslang/bin/glslang.exe).Path
+          cmake -S . -B build/ci-windows-engine -G 'Visual Studio 17 2022' -A x64 -DBUILD_TESTING=ON -DSPEKTRALAB_REQUIRE_VULKAN=ON -DSPEKTRALAB_BUILD_TEST_DLL=OFF "-DSPEKTRALAB_GLSLANG=$shaderCompiler"
+          if ($LASTEXITCODE) { throw 'Engine configure failed' }
+          cmake --build build/ci-windows-engine --config Release --parallel --target spektralab_engine spk_dump_json spk_dump_setup
+          if ($LASTEXITCODE) { throw 'Engine build failed' }
+          ctest --test-dir build/ci-windows-engine -C Release --output-on-failure --no-tests=error -R '^spk_core_(schema|setup)$'
+
+      - name: Build and check the OFX bundle
+        if: matrix.component == 'OFX'
+        shell: pwsh
+        run: |
+          $engine = (Resolve-Path build/ci-windows-engine/engine).Path
+          cmake -S ofx -B build/ci-ofx -G 'Visual Studio 17 2022' -A x64 "-DSPEKTRALAB_ENGINE_BUILD=$engine"
+          if ($LASTEXITCODE) { throw 'OFX configure failed' }
+          cmake --build build/ci-ofx --config Release --parallel --target SpektraLab spektralab_ofx_output_probe
+          if ($LASTEXITCODE) { throw 'OFX build failed' }
+          python ofx/tools/load_probe.py --bundle build/ci-ofx/bundle/SpektraLab.ofx.bundle
+          if ($LASTEXITCODE) { throw 'OFX export check failed' }
+          & build/ci-ofx/Release/spektralab_ofx_output_probe.exe
+          if ($LASTEXITCODE) { throw 'OFX CPU output check failed' }
+          python -m unittest discover -s ofx/tools -p 'test_analyze_timing.py'
+
+      - name: Fetch the repository's pinned Qt, MinGW and LibRaw packages
+        if: matrix.component == 'Qt'
+        shell: pwsh
+        run: |
+          ./windows_UI/setup-qt.ps1 -DependencyDirectory build/deps
+          ./engine/setup-libraw.ps1 -DependencyDirectory build/deps
+
+      - name: Build the Qt editor and run export and edit-store checks
+        if: matrix.component == 'Qt'
+        shell: pwsh
+        run: |
+          $root = $env:GITHUB_WORKSPACE.Replace('\', '/')
+          $deps = "$root/build/deps"
+          $qt = "$deps/qt-6.11.3/mingw_64"
+          $compiler = "$deps/qt-6.11.3/Tools/mingw1310_64/bin"
+          $env:PATH = "$compiler;$qt/bin;$env:PATH"
+          $env:QT_PLUGIN_PATH = "$qt/plugins"
+          $configure = @('-S', 'windows_UI', '-B', 'build/ci-qt', '-G', 'MinGW Makefiles',
+            '-DCMAKE_BUILD_TYPE=Release', "-DCMAKE_C_COMPILER=$compiler/gcc.exe",
+            "-DCMAKE_CXX_COMPILER=$compiler/g++.exe", "-DCMAKE_MAKE_PROGRAM=$compiler/mingw32-make.exe",
+            "-DCMAKE_PREFIX_PATH=$qt", "-DSPEKTRALAB_SOURCE_ROOT=$root", '-DBUILD_TESTING=ON',
+            '-DSPEKTRALAB_BUILD_TEST_DLL=OFF', '-DSPEKTRALAB_REQUIRE_VULKAN=ON',
+            "-DSPEKTRALAB_GLSLANG=$deps/glslang/bin/glslang.exe")
+          cmake @configure
+          if ($LASTEXITCODE) { throw 'Qt configure failed' }
+          cmake --build build/ci-qt --parallel 4 --target SpektraLabQt spk_qt_frame_output_test spk_qt_edit_store_test
+          if ($LASTEXITCODE) { throw 'Qt build failed' }
+          ctest --test-dir build/ci-qt --output-on-failure --no-tests=error -R '^spk_qt_(frame_output|edit_store)$'

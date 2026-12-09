@@ -1,42 +1,33 @@
 # SpektraLab — the SwiftUI frontend
 
-> **Read §1, §3, §4 and §7 with this one correction.** This document was
-> written 2026-09-08, when the app talked to a Python render service over
-> stdio. RFC-014 (2026-09-10) deleted that service: the C++ engine is compiled
-> into this target and reached through a hand-written C ABI, with no
-> subprocess, no `.venv` and no Python at run time. **Wherever this document
-> says "the service", read "the engine"; where it says `src/`, read
-> `engine/`.** The layout geometry, the buffer system, the white-balance
-> redesign and the defect table are all still accurate. The current map is
-> `../../ARCHITECTURE.md` §0 and `../../README.md`.
+The SwiftUI macOS app links the C++ engine into the application and calls it
+through a C ABI. The design notes below preserve the upstream layout decisions
+and measurements from September 2026. References to a Python render service
+describe the earlier implementation. For the current code map, see
+[Architecture](../../ARCHITECTURE.md) and the [C ABI contract](../../API-SPEC-callable-render-service.md).
 
 | | |
 |---|---|
-| **What this is** | The native macOS app: the drawing in `modern_UI/reference_layout/` built to the pixel, rendering through the C++ engine compiled into it. |
-| **State** | Builds, runs, renders real RAWs end to end **in the actual app** (`design/snapshots/live-window.png`). 139 Swift tests pass. Layout measured within 2 pt of the drawing at 1920×1080; verified at 1512×982 and 3360×1418. |
-| **Governed by** | `../UI-GUIDELINE-swiftui.md` (how), `../../API-SPEC-callable-render-service.md` (the method surface). |
-| **Layout of record** | `../frontend_architecture.md` — geometry, tokens, view tree, data path. |
-| **Open work** | `../../HANDOFF-OPEN-PATH.md`, `../../HANDOFF-DISTRIBUTION.md` |
-| **Date** | 2026-09-08 · annotated 2026-09-11 |
+| **Runtime** | SwiftUI and AppKit, with the in-process Metal engine |
+| **Layout sources** | `Spektrafilm/Theme/Theme.swift` and the [tracked screenshots](../../screenshots/) |
+| **Historical inputs** | Original layout SVG and source capture sets are external to this snapshot |
 
 ```
 open Spektrafilm.xcodeproj                      # or:
 xcodebuild -project Spektrafilm.xcodeproj -scheme Spektrafilm -derivedDataPath build/DerivedData build
-xcodebuild -project Spektrafilm.xcodeproj -scheme SpektrafilmFrontend -derivedDataPath build/DerivedData test   # the non-rendering subset, ~2 s
-xcodebuild -project Spektrafilm.xcodeproj -scheme SpektrafilmTests -derivedDataPath build/DerivedData test      # 139 tests, includes the render
+xcodebuild -project Spektrafilm.xcodeproj -scheme SpektrafilmFrontend -derivedDataPath build/DerivedData test
+xcodebuild -project Spektrafilm.xcodeproj -scheme SpektrafilmTests -derivedDataPath build/DerivedData test
 Tools/snapshot.sh [image.NEF]                  # layout captures at three sizes (offscreen)
 Tools/capture-live.sh [image.NEF]              # the REAL window, through the window server
-swift Tools/measure-layout.swift ../design/snapshots/window-16x9.png 2
+swift Tools/measure-layout.swift /path/to/new-window-capture.png 2
 SPEKTRAFILM_CANVAS_LOG=1 …                     # one line per draw, and why a render was dropped
 ```
 
-**Two test schemes.** `SpektrafilmFrontend` runs the non-rendering subset — UI,
-layout and behaviour — finishing in about two seconds and generating no pixels.
-`SpektrafilmTests` is the full 139, including the classes that open a real
-negative and render it. Run the full one when the change touches
-`Service/Methods.swift`, `Model/Params.swift`'s wire names, or anything in
-`engine/`: a frontend edit can break those silently, and the schema parity
-harness is what catches a renamed field.
+**Two test schemes.** `SpektrafilmFrontend` exercises frontend behavior.
+`SpektrafilmTests` includes the classes that open and render a real negative
+when camera fixtures are supplied. Run the relevant integration cases for
+changes to engine parameters or the render boundary. Record the counts and
+skips from the actual checkout under test.
 
 The app finds the engine's data in its own bundle, at `Resources/engine/`
 (`EngineClient.defaultResources()`). The environment override is
@@ -49,10 +40,10 @@ are missing.
 
 ## 1. Layout — how the drawing became numbers
 
-`reference_layout/Main/sample_frontend.svg` (2026-09-17) is a 3840×2160
-canvas: a 1920×1080 window at 2×. Every metric in `Theme/Theme.swift` is the
-SVG value ÷ 2, with the SVG line quoted beside it. The three regions, and the
-one thing that floats:
+The upstream design dated 2026-09-17 used a 3840×2160 drawing for a 1920×1080
+window at 2×. The historical coordinate table below explains the choices
+recorded in `Theme/Theme.swift`. Use the current source and a new capture to
+verify behavior in this checkout.
 
 | region | SVG rect | points |
 |---|---|---|

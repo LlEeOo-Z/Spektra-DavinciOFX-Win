@@ -1176,6 +1176,28 @@ Its live references keep it out of scratch reuse, and its bytes count towards `p
 that duration. The last release returns it to the scratch pool. A larger allocation goes through
 the original exact-size copy. Metal continues to use its existing persistent and file-backed copies.
 
+OFX 0.18 packs the host's float RGBA rows to tightly packed RGB before upload and copies alpha
+from the original rows when writing the result. Vulkan replaces a top-down RGB frame by staging
+directly into the session's existing source allocation. The Vulkan rendering path computes the
+requested exposure method or its shared group of intent statistics. Exposure solving still
+calculates the complete meter, and a method change invalidates an incomplete result for a
+different method.
+
+Vulkan uses per-heap `VK_EXT_memory_budget` estimates when available and falls back to the
+physical heap capacity. The environment variable `SPEKTRALAB_VULKAN_VRAM_LIMIT_MIB` adds an
+optional upper limit on device-local buffer allocations made by the engine, including any staging
+placed on those heaps. Unset or zero uses the automatic budget. Under pressure the allocator
+reclaims idle, unqueued device-local buffers before rejecting allocations that still exceed the
+available space. It preserves existing live buffers and reports the allocation error without
+changing render quality.
+
+The `pool` report includes `vulkan_local_capacity_bytes`, `vulkan_local_budget_bytes`,
+`vulkan_local_usage_bytes`, `vulkan_local_allocated_bytes`, `vulkan_local_limit_bytes`,
+`vulkan_budget_reclaims` and `vulkan_driver_budget`. Capacity, reported budget and reported usage
+are summed over device-local heaps. Allocated bytes count buffer memory the engine actually
+owns. The driver usage is an estimate of the process's heap usage. With no driver-budget extension,
+reported usage reflects only the engine's allocation ledger. Other backends report zero or false.
+
 `SPEKTRAFILM_VULKAN_BATCH=0` restores synchronous submissions and node boundaries for same-binary A/B.
 It is enabled by default; disabling `SPEKTRAFILM_VULKAN_REUSE_DISPATCH` also disables batching.
 Detailed node timings still force completion and are not a production performance measurement.

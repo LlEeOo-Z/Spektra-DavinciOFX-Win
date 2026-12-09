@@ -854,7 +854,7 @@ double ExposureEvs::of(const std::string& method) const {
 }
 
 bool Pipeline::measure_meter_evs(const Image& in, ExposureEvs& out, std::string& error,
-                                 Progress* diagnostic) {
+                                 Progress* diagnostic, bool all_methods) {
     // The node's own upstream nodes, so the meter sees what the node would:
     // decoded, cropped and turned. `node_geometry` records the frame's long
     // edge for the film's pitch, and this is not the frame being rendered,
@@ -885,6 +885,15 @@ bool Pipeline::measure_meter_evs(const Image& in, ExposureEvs& out, std::string&
     auto started = std::chrono::steady_clock::now();
     if (!exposure_sample_y(framed, /*stride=*/false, Y, sh, sw, error)) return false;
     mark("bridge.meter_sample_y", started);
+    const auto& method = params_.camera.auto_exposure_method;
+    if (!all_methods && (method == "average" || method == "median")) {
+        auto& ev = method == "average" ? out.average : out.median;
+        started = std::chrono::steady_clock::now();
+        const bool measured = legacy_exposure_ev(Y, sh, sw, method, ev, error,
+                                                  nullptr, &meter_median_selected_);
+        mark("bridge.meter_selected_stats", started);
+        return measured;
+    }
     started = std::chrono::steady_clock::now();
     if (meter_weights_h_ != sh || meter_weights_w_ != sw) {
         meter_center_weights_ = exposure_center_weights(sh, sw);
@@ -893,6 +902,18 @@ bool Pipeline::measure_meter_evs(const Image& in, ExposureEvs& out, std::string&
     }
     const std::vector<double>& center_weights = meter_center_weights_;
     mark("bridge.meter_weights", started);
+    if (!all_methods) {
+        started = std::chrono::steady_clock::now();
+        if (method == "center_weighted") {
+            if (!legacy_exposure_ev(Y, sh, sw, method, out.center_weighted, error,
+                                    &center_weights)) return false;
+        } else {
+            out = exposure_evs_from(Y, sh, sw, &center_weights,
+                                    &meter_intents_y_, &meter_intents_sorted_);
+        }
+        mark("bridge.meter_selected_stats", started);
+        return true;
+    }
     // The four consumers only read Y and the shared weights. Keep exactly four
     // bounded tasks: their internal arithmetic and summation order are unchanged,
     // while the expensive median and intents no longer wait behind one another.

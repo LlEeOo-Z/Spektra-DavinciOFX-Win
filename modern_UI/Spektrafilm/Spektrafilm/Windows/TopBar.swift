@@ -75,17 +75,21 @@ struct TopBar: View {
             // Space held on the canvas.
             toolButton("cursorarrow", .select, L(.helpSelect) + " (V)")
                 .padding(.leading, Theme.Metric.barClusterGap)
-            toolButton("crop", .crop, "Crop (C)").padding(.leading, Theme.Metric.barIconGap)
+            toolButton("crop", .crop, L(.sectionCrop) + " (C)").padding(.leading, Theme.Metric.barIconGap)
             action(L(.actionSolve),
-                   help: "Auto-exposure and the enlarger filter pack for this paper — print this frame.",
+                   help: L("Meter exposure and balance the enlarger filters for the selected paper.",
+                           zh: "测量曝光，并为所选相纸平衡放大机滤色。"),
                    active: session.canSolve, enabled: session.canSolve) { session.solveNow() }
                 .padding(.leading, Theme.Metric.barActionLeading)
             action(L(.actionOriginal),
                    help: session.filmEdgeShowsFilm
-                       ? "The film edge is on — turn it off to switch back to the original."
+                       ? L("Turn off the film edge to switch back to the original.",
+                           zh: "关闭胶片边框后，即可查看原图。")
                        : session.showingOriginal
-                           ? "Showing the original — press to go back to the developed print."
-                           : "Show the RAW as Apple's decoder renders it, before any film simulation (⎵ does the same, while held).",
+                           ? L("Showing the original. Click to return to the developed print.",
+                               zh: "当前显示原图。点击返回印相效果。")
+                           : L("Show the image before film simulation. Hold Space for a momentary preview.",
+                               zh: "显示应用胶片模拟前的原图。按住空格键可临时预览。"),
                    active: session.showingOriginal,
                    enabled: session.selection != nil && !session.filmEdgeShowsFilm) {
                 session.toggledOriginal(!session.showingOriginal)
@@ -100,10 +104,11 @@ struct TopBar: View {
                 // surface. Outermost, or the HStack never sees it.
                 .layoutPriority(1)
             if !session.serviceReady, session.selection != nil {
-                Button(L(.actionRestart)) { session.restartService() }
+                Button(L(.actionRestart)) { session.restartEngine() }
                     .buttonStyle(.plain).font(Theme.Font.caption).foregroundStyle(Theme.accent)
                     .padding(.leading, 8)
-                    .help("The render service is not running. Start it again.")
+                    .help(L("The render engine is unavailable. Restart it to reload this frame.",
+                            zh: "渲染引擎不可用。重新启动渲染引擎可重新载入此照片。"))
             }
             // The empty middle of the bar is the window's drag surface: the
             // titlebar is hidden, and this is where a toolbar would be.

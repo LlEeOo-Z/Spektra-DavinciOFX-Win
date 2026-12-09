@@ -209,11 +209,6 @@ struct EditMask: Codable, Equatable, Sendable, Identifiable {
         return m
     }
 
-    var summary: String {
-        guard !components.isEmpty else { return "empty" }
-        let parts = components.map { ($0.subtract ? "− " : "") + $0.kind.label }
-        return parts.joined(separator: ", ")
-    }
 }
 
 // MARK: - the uniforms the kernel reads

@@ -35,7 +35,7 @@ mkdir -p "$out"
 # application and the licence file still pointing at the upstream project,
 # which is the source of the profiles and not of this app. If the repository is
 # renamed, change it in both places and re-run this script.
-source_url="https://github.com/JamesQiu2005/SpektraLab"
+source_url="https://github.com/LlEeOo-Z/Spektra-DavinciOFX-Win"
 # The upstream project, whose profiles and print model this application uses.
 # A different work under a different licence; not a substitute for the above.
 upstream_url="https://github.com/andreavolpato/spektrafilm"

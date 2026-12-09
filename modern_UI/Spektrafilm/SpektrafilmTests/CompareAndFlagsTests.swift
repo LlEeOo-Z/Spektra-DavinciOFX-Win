@@ -163,9 +163,9 @@ final class CapabilityNegotiationTests: XCTestCase {
 
     func testAnUnknownTransportIsRefusedInBothDirections() throws {
         let newer = try XCTUnwrap(caps(transport: 2).unsupportedTransport)
-        XCTAssertTrue(newer.contains("service is newer"), newer)
+        XCTAssertTrue(newer.contains("bundled engine reports 2"), newer)
         let older = try XCTUnwrap(caps(transport: 0).unsupportedTransport)
-        XCTAssertTrue(older.contains("service is older"), older)
+        XCTAssertTrue(older.contains("bundled engine reports 0"), older)
     }
 
     /// A renamed parameter costs some sliders; it is not a reason to refuse to

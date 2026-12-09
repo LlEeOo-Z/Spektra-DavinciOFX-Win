@@ -352,9 +352,10 @@ public:
     // RFC-015 P.1: the session's one meter of the frame. `in` is the frame at
     // the meter's own resolution; this runs the node's own upstream nodes on
     // it (input_cast, decode_input, geometry), reads the whole image back and
-    // returns all seven methods' EVs. Leaves the pipeline's pitch as it was.
+    // returns all seven methods' EVs, or only the active method for rendering.
+    // Leaves the pipeline's pitch as it was.
     bool measure_meter_evs(const Image& in, ExposureEvs& out, std::string& error,
-                           Progress* diagnostic = nullptr);
+                           Progress* diagnostic = nullptr, bool all_methods = true);
 
     // RFC-024: the mask this print would apply, as the delta in stops at each
     // cell of its analysis grid (`gw` x `gh`, row-major, the frame's own

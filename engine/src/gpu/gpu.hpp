@@ -213,6 +213,13 @@ struct PoolStats {
     uint64_t vulkan_recorded_ops = 0;
     size_t vulkan_batch_pending_ops = 0;
     size_t vulkan_host_scratch_bytes = 0;
+    uint64_t vulkan_local_capacity_bytes = 0;
+    uint64_t vulkan_local_budget_bytes = 0;
+    uint64_t vulkan_local_usage_bytes = 0;
+    uint64_t vulkan_local_allocated_bytes = 0;
+    uint64_t vulkan_local_limit_bytes = 0;
+    uint64_t vulkan_budget_reclaims = 0;
+    bool vulkan_driver_budget = false;
 };
 
 // One dispatch's arguments, in buffer-index order. A small constant may be
@@ -318,6 +325,16 @@ public:
 
     virtual void* contents(Buffer* b) = 0;
     virtual size_t size_bytes(Buffer* b) const = 0;
+
+    // Update the prefix of an existing allocation from host memory.
+    virtual bool write(Buffer* dst, const void* data, size_t bytes, std::string& error) {
+        if (!dst || !data || !bytes || bytes > size_bytes(dst)) {
+            error = "invalid buffer write";
+            return false;
+        }
+        auto upload_buffer = upload(data, bytes, error);
+        return upload_buffer && copy(dst, 0, upload_buffer.get(), 0, bytes, error);
+    }
 
     // Explicit transfers keep device-local backends from needing a host
     // mapping for every plane. Offsets and lengths are byte counts, aligned

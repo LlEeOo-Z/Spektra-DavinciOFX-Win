@@ -129,7 +129,7 @@ struct PanelResizeHandle: View {
                     withAnimation(.easeOut(duration: 0.16)) { width = range.standard }
                 }
             )
-            .accessibilityLabel("Resize panel")
+            .accessibilityLabel(L("Resize panel", zh: "调整面板宽度"))
     }
 }
 

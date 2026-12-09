@@ -1,6 +1,6 @@
 # SpektraLab OFX 插件开发总计划
 
-> 工作区 0.17 已构建，系统安装 0.14。印相配对与色彩对照见 W2.13。“银杏”时间线后段帧率待宿主复测。目标宿主为 Windows 版 DaVinci Resolve，许可为 GPL-3.0。
+> 工作区 0.18 已构建，最后核对的系统安装为 0.17。0.18 显存和 4K 独立对照见 W2.14。目标宿主为 Windows 版 DaVinci Resolve，许可为 GPL-3.0。
 > 基座：本仓库 `engine/` 的 Windows/Vulkan 移植（MinGW GCC 15.2 + RTX 5070 Ti 验收），
 > 进程内链接 C ABI，与 macOS 端同一架构。
 > 参考（同为 GPL-3.0，可合法复用）：`oldandangry/Film-Juicer`（OFX 宿主集成）、
@@ -12,12 +12,16 @@
 | 决策 | 选择 | 理由 |
 |---|---|---|
 | 渲染路线 | OFX 回调拿 CPU 浮点缓冲 → 引擎自有 Vulkan 设备渲染 → CPU 读回 | 与 `spektralab-host` 相同路径，已验收；不碰 Resolve 的 CUDA 上下文 |
-| 引擎集成 | 静态链接 `spektralab_core`＋pipeline，同进程 | parity 由构造保证（同一 C++ 代码） |
+| 引擎集成 | 静态链接 `spektralab_core`＋pipeline，同进程 | 共用 C++ 阶段与材料数据，Vulkan 的整图跨后端 parity 仍待验收 |
 | 交互缓存 | shoot/print 分层缓存＋每 tier 一个完全相同请求的结果缓存 | 避免重复重印；首次顺序播放仍受同步引擎耗时限制 |
 | 随机效果 | grain 与 glare 均固定关闭 | 当前 OFX 不做胶片颗粒，也暂不引入 glare 的逐帧随机性 |
-| v1 拒绝清单 | contrast mask、Scene Latitude 应用、Cineon DI、片边/日期、背面反射 halation | 与 Windows 移植现状一致，显式拒绝不静默降级 |
+| 暂不支持 | contrast mask、Scene Latitude 应用、Cineon DI、片边与日期 | 与 Windows 移植范围一致，未移植的引擎请求显式拒绝 |
 
 ## 里程碑
+
+### W2.14 — 按设备预算分配显存与 4K 渲染提速（2026-12-09，0.18）
+
+根据 Vulkan 驱动的显存预算限制分配，并支持进程级 MiB 上限。按需计算逐帧测光，CPU RGB 直传，FIR 内部像素使用步进寻址。4K 独立测试和像素校验见 `docs/PROJECT-HANDOFF.zh-CN.md` §27。200 Ada 上的导出和 4K60 全分辨率播放待实机对照。
 
 ### W2.13 — 按胶片匹配印相材料（2026-12-08，0.17）
 

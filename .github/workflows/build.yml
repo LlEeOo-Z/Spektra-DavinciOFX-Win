@@ -1,10 +1,5 @@
-# Does a clean checkout build?
-#
-# Deliberately the only thing CI does. The tests run locally before a push
-# (AGENTS.md, "Test gates"): the ones that matter need camera fixtures, a real
-# GPU and the Python oracle, none of which a hosted runner has. What a local
-# build cannot see is a clean checkout — a file on disk but not committed, a
-# project not regenerated after adding a source file — and that is this job.
+# Build the clean macOS checkout and run fixture-free regression tests.
+# Camera fixtures, live rendering and the Python oracle remain local gates.
 
 name: Build
 
@@ -42,3 +37,24 @@ jobs:
         run: |
           xcodebuild -project Spektrafilm.xcodeproj -scheme Spektrafilm \
             -configuration Debug -derivedDataPath build/DerivedData build
+
+      - name: Curve, geometry, parameter and editing-history tests
+        working-directory: modern_UI/Spektrafilm
+        run: |
+          xcodebuild test -project Spektrafilm.xcodeproj -scheme SpektrafilmTests \
+            -configuration Debug -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath build/DerivedData -resultBundlePath build/FixtureFree.xcresult \
+            -only-testing:SpektrafilmTests/CurveMathTests \
+            -only-testing:SpektrafilmTests/GeometryContractTests \
+            -only-testing:SpektrafilmTests/EditingHistoryTests \
+            -only-testing:SpektrafilmTests/ParamsTests
+          xcrun xcresulttool get test-results summary --path build/FixtureFree.xcresult \
+            --format json > build/fixture-free-summary.json
+          python3 - <<'PY'
+          import json
+          with open("build/fixture-free-summary.json") as report:
+              summary = json.load(report)
+          print(summary)
+          if not summary["passedTests"] or summary["failedTests"] or summary["skippedTests"]:
+              raise SystemExit("Expected passing tests with no failures or skips")
+          PY

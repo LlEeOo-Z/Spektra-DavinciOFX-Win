@@ -17,10 +17,13 @@ uint64_t input_row_hash(const float* rgba, size_t elements);
 // each row there first and hash the hot destination. Large frames use at most
 // eight bounded tasks; row hashes are always combined in the original order.
 // `row_hash_scratch` is caller-owned retained storage, one entry per row.
+// With pack_rgb the destination is tightly packed RGB. The hash still uses
+// the original RGBA rows.
 uint64_t hash_ofx_rows(const float* const* rows_top_down,
                        uint32_t width, uint32_t height,
                        float* flipped_top_down,
-                       std::vector<uint64_t>& row_hash_scratch);
+                       std::vector<uint64_t>& row_hash_scratch,
+                       bool pack_rgb = false);
 
 // Convert a rendered RGBA16 view into logical top-down OFX RGBA32F rows,
 // preserving alpha from the corresponding original input rows. Row pointers
@@ -143,7 +146,7 @@ public:
 
     // Zero-copy adapter for the OFX effect. The view stays valid until the next
     // render on this Renderer; consume it before making another call.
-    RenderView render_view(const float* rgba_top,
+    RenderView render_view(const float* pixels,
                            uint32_t width,
                            uint32_t height,
                            double time,
@@ -153,7 +156,8 @@ public:
                            std::string* open_json = nullptr,
                            RenderQuality quality = RenderQuality::Full,
                            const uint64_t* precomputed_hash = nullptr,
-                           bool input_bottom_up = false);
+                           bool input_bottom_up = false,
+                           uint32_t input_channels = 4);
 
     // Host-sized contiguous cache for existing probe clients. Native preview
     // views are resized here; the OFX adapter does not take this path.

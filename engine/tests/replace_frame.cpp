@@ -205,6 +205,23 @@ int main(int argc, char** argv) {
         }
         std::cout << "all seven exposure EVs are deterministic across repeated and fresh solves\n";
 
+        // A render can calculate only the active EV. Solving first populates
+        // the complete meter, giving an independent path to the same pixels.
+        for (const char* method : {"center_weighted", "average", "median", "balanced",
+                                   "center", "protect_highlights", "protect_shadows"}) {
+            std::string params = automatic;
+            params.pop_back();
+            params += ",\"auto_exposure_method\":\"" + std::string(method) + "\"}";
+            SessionGuard from_render = open(engine.value, a, 4, params);
+            SessionGuard from_solve = open(engine.value, a, 4, params);
+            const auto complete = solve_exposure(from_solve.value);
+            require(render(from_render.value, "full") == render(from_solve.value, "full"),
+                    std::string("render-only meter changed the pixels for ") + method);
+            require(solve_exposure(from_render.value) == complete,
+                    std::string("solve after render returned an incomplete meter for ") + method);
+        }
+        std::cout << "render-only and solve-first pixels match for every exposure method\n";
+
         replace_and_compare(engine.value, session.value, b, 4, automatic, "full", original_params);
         require(copy_pixels(old_result.value) == old_pixels,
                 "replacement overwrote an already-returned result");
@@ -247,6 +264,13 @@ int main(int argc, char** argv) {
         require(render(session.value, "full", true) == last,
                 "rejected replacement damaged the old frame/cache");
         std::cout << "invalid size leaves the old frame usable\n";
+
+        require(spk_set_params(session.value,
+            "{\"output_color_space\":\"nonexistent test colour space\"}", nullptr) != SPK_OK,
+                "pipeline rebuild accepted an unknown output colour space");
+        require(get_params(session.value) == original_params && render(session.value, "full", true) == last,
+                "failed rebuild changed the original parameters or cached negative");
+        std::cout << "failed rebuild preserves the parameters and the previous render\n";
 
         replace_and_compare(engine.value, session.value, rgb, 3, automatic, "full", original_params);
         std::cout << "RGB/RGBA replacement matches fresh open\n";

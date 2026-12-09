@@ -395,7 +395,8 @@ uint64_t input_row_hash(const float* rgba, size_t elements) {
 uint64_t hash_ofx_rows(const float* const* rows_top_down,
                        uint32_t width, uint32_t height,
                        float* flipped_top_down,
-                       std::vector<uint64_t>& row_hash_scratch) {
+                       std::vector<uint64_t>& row_hash_scratch,
+                       bool pack_rgb) {
     const size_t row_elements = size_t(width) * 4;
     row_hash_scratch.resize(height);
     auto process = [&](uint32_t begin, uint32_t end) {
@@ -403,7 +404,29 @@ uint64_t hash_ofx_rows(const float* const* rows_top_down,
             const float* source = rows_top_down[y];
             if (!source) throw std::runtime_error("hash_ofx_rows: null input row");
             const float* hashed = source;
-            if (flipped_top_down) {
+            if (flipped_top_down && pack_rgb) {
+                float* dst = flipped_top_down + size_t(y) * width * 3;
+                const __m128i first_channel = _mm_set_epi32(0, 0, 0, -1);
+                const __m128i first_three = _mm_set_epi32(0, -1, -1, -1);
+                size_t x = 0;
+                for (; x + 4 <= width; x += 4) {
+                    const __m128 a = _mm_loadu_ps(source + x * 4);
+                    const __m128 b = _mm_loadu_ps(source + x * 4 + 4);
+                    const __m128 c = _mm_loadu_ps(source + x * 4 + 8);
+                    const __m128 d = _mm_loadu_ps(source + x * 4 + 12);
+                    // RGB channels of four pixels occupy exactly three vectors.
+                    const __m128i abc = _mm_or_si128(_mm_and_si128(_mm_castps_si128(a), first_three),
+                                                     _mm_slli_si128(_mm_castps_si128(b), 12));
+                    const __m128 bcd = _mm_shuffle_ps(b, c, _MM_SHUFFLE(1, 0, 2, 1));
+                    const __m128i def = _mm_or_si128(
+                        _mm_and_si128(_mm_srli_si128(_mm_castps_si128(c), 8), first_channel),
+                        _mm_slli_si128(_mm_castps_si128(d), 4));
+                    _mm_storeu_ps(dst + x * 3, _mm_castsi128_ps(abc));
+                    _mm_storeu_ps(dst + x * 3 + 4, bcd);
+                    _mm_storeu_ps(dst + x * 3 + 8, _mm_castsi128_ps(def));
+                }
+                for (; x < width; ++x) std::memcpy(dst + x * 3, source + x * 4, 3 * sizeof(float));
+            } else if (flipped_top_down) {
                 float* destination = flipped_top_down + size_t(y) * row_elements;
                 std::copy(source, source + row_elements, destination);
                 hashed = destination;
@@ -729,7 +752,7 @@ const std::vector<uint16_t>& Renderer::render_cached(const float* rgba_top,
     return cached.pixels;
 }
 
-RenderView Renderer::render_view(const float* rgba_top,
+RenderView Renderer::render_view(const float* pixels,
                                  uint32_t width,
                                  uint32_t height,
                                  double time,
@@ -739,21 +762,24 @@ RenderView Renderer::render_view(const float* rgba_top,
                                  std::string* open_json,
                                  RenderQuality quality,
                                  const uint64_t* precomputed_hash,
-                                 bool input_bottom_up) {
+                                 bool input_bottom_up,
+                                 uint32_t input_channels) {
     using Clock = std::chrono::steady_clock;
     const auto elapsed = [](Clock::time_point begin, Clock::time_point end) {
         return std::chrono::duration<double, std::milli>(end - begin).count();
     };
     const Clock::time_point total_begin = Clock::now();
-    if (!rgba_top || width == 0 || height == 0) {
+    if (!pixels || width == 0 || height == 0) {
         throw std::runtime_error("Renderer::render_view: empty input frame");
     }
+    if (input_channels != 3 && input_channels != 4)
+        throw std::runtime_error("Renderer::render_view: expected RGB or RGBA input");
     validate_settings(settings);
-    const uint64_t elements64 = uint64_t(width) * height * 4;
-    if (elements64 > std::numeric_limits<size_t>::max() / sizeof(float)) {
+    const uint64_t pixel_count = uint64_t(width) * height;
+    if (pixel_count > std::numeric_limits<size_t>::max() / sizeof(float) / input_channels) {
         throw std::runtime_error("Renderer::render_view: frame is too large for this process");
     }
-    const size_t elements = static_cast<size_t>(elements64);
+    const size_t row_elements = size_t(width) * input_channels;
     const Clock::time_point hash_begin = Clock::now();
     uint64_t hash = 0;
     if (precomputed_hash) {
@@ -761,12 +787,12 @@ RenderView Renderer::render_view(const float* rgba_top,
     } else if (input_bottom_up) {
         hash = 14695981039346656037ULL;
         for (uint32_t y = 0; y < height; ++y) {
-            const float* row = rgba_top + size_t(height - 1 - y) * width * 4;
-            hash = (hash ^ input_hash(row, size_t(width) * 4)) * 1099511628211ULL;
+            const float* row = pixels + size_t(height - 1 - y) * row_elements;
+            hash = (hash ^ input_hash(row, row_elements)) * 1099511628211ULL;
         }
         hash = (hash ^ height) * 1099511628211ULL;
     } else {
-        hash = input_hash(rgba_top, elements);
+        hash = input_hash(pixels, row_elements * height);
     }
     const double hash_ms = precomputed_hash ? 0.0 : elapsed(hash_begin, Clock::now());
     if (open_json) open_json->clear();
@@ -815,15 +841,16 @@ RenderView Renderer::render_view(const float* rgba_top,
     local_stats.invalidated = new_frame ? "shoot" : "none";
 
     spk_image input{};
-    input.data = rgba_top;
+    input.data = pixels;
     input.width = width;
     input.height = height;
-    input.channels = 4;
+    input.channels = input_channels;
 
     ResultGuard rendered;
     if (new_frame) {
         const Clock::time_point open_begin = Clock::now();
         StringGuard open_reply;
+        char** reply = open_json ? &open_reply.value : nullptr;
         SessionGuard opened;
         spk_session* render_session = impl_->session;
         if (new_session) {
@@ -832,13 +859,13 @@ RenderView Renderer::render_view(const float* rgba_top,
             impl_->has_frame = false;
             const std::string params = full_params_json(settings);
             opened.session = input_bottom_up
-                ? spk_open_bottom_up(g_engine, &input, params.c_str(), &open_reply.value)
-                : spk_open(g_engine, &input, params.c_str(), &open_reply.value);
+                ? spk_open_bottom_up(g_engine, &input, params.c_str(), reply)
+                : spk_open(g_engine, &input, params.c_str(), reply);
             render_session = opened.session;
         } else {
             const spk_status status = input_bottom_up
-                ? spk_replace_frame_bottom_up(impl_->session, &input, &open_reply.value)
-                : spk_replace_frame(impl_->session, &input, &open_reply.value);
+                ? spk_replace_frame_bottom_up(impl_->session, &input, reply)
+                : spk_replace_frame(impl_->session, &input, reply);
             if (status != SPK_OK) {
                 throw std::runtime_error(engine_error(g_engine, "spk_replace_frame failed"));
             }

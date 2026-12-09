@@ -1,16 +1,9 @@
 """Hold the C++ auto-exposure meter against the Python reference (RFC-015 §6).
 
-**BROKEN IN THIS CHECKOUT SINCE 2026-09-17, AND NOT BY A STALE DRIVER.** It
-dies in `python_meter` before any engine call: the reference tree at
-`~/spektrafilm` rejects the parameter name `extended_dynamic_range`, which the
-C++ schema has had since `aa8bd63` (EDR, 2026-09-17) and the fork has not. So
-this harness has been red for three days while every other harness stayed
-green, and nothing said so -- the same *effect* as `parity-drivers-go-stale`
-with a different mechanism: not a driver grading an old engine, but an oracle
-that has drifted out from under the thing it grades. Fixing it means either the
-fork learning the field or this file building its Python params without it, and
-both belong to whoever owns the fork. Until then, read a green run of the other
-six as "six", not "all".
+The meter walk compares shared fields with the Python oracle. Fields that
+`parity_schema.py` explicitly documents as native-only compare a warm native
+session with a fresh native session under the same field value. Both counts
+are printed. An unexpected difference in field availability fails the walk.
 
 Every other harness runs with `auto_exposure = false`, because the two
 engines' meters were never compared and a render with the meter on would mix
@@ -708,16 +701,23 @@ def meter_walk_frame() -> np.ndarray:
 
 
 def check_meter_walk(verbose: bool, engine_config: dict | None = None) -> int:
-    """(c5) For every wire field: after `set_params`, the engine's EVs equal a
-    fresh Python meter of the same params. A cache key that misses an upstream
-    field leaves a stale EV and fails here, for that field."""
+    """(c5) Compare the warm meter against a fresh reference with each field."""
+    from parity_schema import NATIVE_ONLY
     from parity_session import value_for
     from spk_ctypes import Engine, EngineError
+    from spektrafilm.service import schema as pyschema
 
     frame = meter_walk_frame()
     base = {"grain_active": False, "glare_active": False,
             "input_color_space": COLOR_SPACE, "input_cctf_decoding": False}
     failures = 0
+    shared_count, native_count = 0, 0
+    oracle_fields = {field["name"] for field in pyschema.transport_schema()["fields"]}
+
+    def values(result, method):
+        return {**result["exposure_ev_by_method"],
+                method: result["solved_params"]["exposure_compensation_ev"]}
+
     with Engine(**(engine_config or {})) as engine:
         fields = engine.params_schema()["fields"]
         print(f"\n(c5) meter cache walk: {len(fields)} fields, {frame.shape[1]}x{frame.shape[0]} frame")
@@ -725,17 +725,30 @@ def check_meter_walk(verbose: bool, engine_config: dict | None = None) -> int:
             name, value = field["name"], value_for(field)
             delta = {**base, name: value}
             method = delta.get("auto_exposure_method", "center_weighted")
+            native_only = name not in oracle_fields and name in NATIVE_ONLY
+            if name not in oracle_fields and not native_only:
+                failures += report(f"{name:26s}", ["not declared by the Python oracle or the native schema exceptions"],
+                                   verbose, "")
+                continue
             try:
                 with engine.open(frame, base) as s:
                     s.solve("exposure")                      # warm the cache
                     s.set_params({name: value})
                     out = s.solve("exposure")
+                if native_only:
+                    with engine.open(frame, delta) as fresh:
+                        want = values(fresh.solve("exposure"), method)
             except EngineError as exc:
                 failures += report(f"{name:26s}", [f"engine: {exc}"], verbose, "")
                 continue
-            got = {**out.get("exposure_ev_by_method", {}),
-                   method: out["solved_params"]["exposure_compensation_ev"]}
+            got = values(out, method)
+            if native_only:
+                native_count += 1
+                bad = [] if got == want else [f"cached {got} vs fresh native {want}"]
+                failures += report(f"{name:26s}", bad, verbose, f"= {value!r}: native EVs match")
+                continue
             want = python_meter(frame, delta)
+            shared_count += 1
             # No downscale at this size, so the inputs are identical, except
             # where an engine changes the pixels before the meter: geometry
             # (each resamples on its own) and the input decode (float32 on
@@ -745,6 +758,7 @@ def check_meter_walk(verbose: bool, engine_config: dict | None = None) -> int:
             bad = [f"{m} C++ {got[m]:+.6f} vs Python {want[m]:+.6f}"
                    for m in got if not abs(got[m] - want[m]) <= bar]
             failures += report(f"{name:26s}", bad, verbose, f"= {value!r}: EVs match")
+    print(f"meter walk compared {shared_count} fields with Python and {native_count} native-only fields with fresh native sessions")
     return failures
 
 

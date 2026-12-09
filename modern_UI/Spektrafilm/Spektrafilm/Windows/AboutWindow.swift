@@ -22,7 +22,9 @@ struct AboutWindow: View {
     /// which the GPL alone is 35 kB, and the panel usually shows none of them.
     struct Licence: Identifiable, Hashable {
         let id: String       // the file name
-        let title: String
+        let english: String
+        let simplifiedChinese: String
+        @MainActor var title: String { L(english, zh: simplifiedChinese) }
         var url: URL? { AboutWindow.licenceDirectory?.appending(path: id) }
         var body: String {
             (url.flatMap { try? String(contentsOf: $0, encoding: .utf8) })
@@ -46,7 +48,7 @@ struct AboutWindow: View {
     /// `bundle-licenses.sh`, then re-run that script.** GitHub redirects a
     /// renamed repository, so the old link keeps resolving and nothing breaks
     /// loudly — which is exactly why it needs saying.
-    static let sourceURL = "https://github.com/JamesQiu2005/SpektraLab"
+    static let sourceURL = "https://github.com/LlEeOo-Z/Spektra-DavinciOFX-Win"
     /// The same URL as the panel shows it, without the scheme.
     static var sourceLabel: String {
         sourceURL.replacingOccurrences(of: "https://", with: "")
@@ -58,10 +60,17 @@ struct AboutWindow: View {
     static let upstreamURL = "https://github.com/andreavolpato/spektrafilm"
 
     static let licences = [
-        Licence(id: "SpektraLab-GPL-3.0.txt", title: "GNU GPL v3 — the application and the engine"),
-        Licence(id: "Profiles-and-LUTs-CC-BY-SA-4.0.txt", title: "CC BY-SA 4.0 — the profiles and the print LUTs"),
-        Licence(id: "Profiles-and-LUTs-CHANGELOG.txt", title: "What this build changed about the profiles and LUTs"),
-        Licence(id: "metal-cpp-Apache-2.0.txt", title: "Apache 2.0 — metal-cpp"),
+        Licence(id: "SpektraLab-GPL-3.0.txt",
+                english: "GNU GPL v3 — the application and the engine",
+                simplifiedChinese: "GNU GPL v3（应用和渲染引擎）"),
+        Licence(id: "Profiles-and-LUTs-CC-BY-SA-4.0.txt",
+                english: "CC BY-SA 4.0 — the profiles and the print LUTs",
+                simplifiedChinese: "CC BY-SA 4.0（感光材料配置和印相 LUT）"),
+        Licence(id: "Profiles-and-LUTs-CHANGELOG.txt",
+                english: "Changes to the profiles and LUTs in this build",
+                simplifiedChinese: "此版本的感光材料配置和 LUT 变更"),
+        Licence(id: "metal-cpp-Apache-2.0.txt", english: "Apache 2.0 — metal-cpp",
+                simplifiedChinese: "Apache 2.0（metal-cpp）"),
     ]
 
     /// `Bundle(for:)`, not `Bundle.main`, for `EngineClient`'s reason: the
@@ -73,11 +82,11 @@ struct AboutWindow: View {
     }
     private final class BundleToken {}
 
-    private static var version: String {
+    @MainActor private static var version: String {
         let info = Bundle(for: BundleToken.self).infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "Version \(short) (\(build))"
+        return L("Version \(short) (\(build))", zh: "版本 \(short) (\(build))")
     }
 
     var body: some View {
@@ -102,7 +111,8 @@ struct AboutWindow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("SpektraLab").font(.system(size: 20, weight: .semibold))
                 Text(AboutWindow.version).font(Theme.Font.sublabel).foregroundStyle(.secondary)
-                Text("A spectral film and print simulation for macOS.")
+                Text(L("A spectral film and print simulation for macOS.",
+                       zh: "适用于 macOS 的光谱胶片与印相模拟。"))
                     .font(Theme.Font.sublabel).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -118,32 +128,35 @@ struct AboutWindow: View {
             // product branding be kept apart from the factual reference —
             // which it welcomes. Saying so on the About panel is where that
             // distinction is legible.
-            Text("SpektraLab uses the spektrafilm engine, film and paper profiles, and the print-preview LUTs baked from them.")
+            Text(L("SpektraLab uses the spektrafilm engine, film and paper profiles, and the print-preview LUTs baked from them.",
+                   zh: "SpektraLab 使用 spektrafilm 的引擎、胶片与相纸配置，以及由这些配置生成的印相预览 LUT。"))
                 .font(Theme.Font.sublabel).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // The attribution the CC BY-SA licence requires, in the form it
             // suggests: author, canonical source, licence.
             VStack(alignment: .leading, spacing: 2) {
-                Text("Film simulation, measured profiles and print model")
+                Text(L("Film simulation, measured profiles and print model", zh: "胶片模拟、实测材料配置与印相模型"))
                     .font(Theme.Font.groupHeader).foregroundStyle(Theme.text)
-                Text("Andrea Volpato — licensed CC BY-SA 4.0")
+                Text(L("Andrea Volpato — licensed CC BY-SA 4.0", zh: "Andrea Volpato，采用 CC BY-SA 4.0 许可"))
                     .font(Theme.Font.sublabel).foregroundStyle(.secondary)
                 link(AboutWindow.upstreamURL.replacingOccurrences(of: "https://", with: ""),
                      AboutWindow.upstreamURL)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text("SpektraLab and its render engine")
+                Text(L("SpektraLab and its render engine", zh: "SpektraLab 及其渲染引擎"))
                     .font(Theme.Font.groupHeader).foregroundStyle(Theme.text)
                 // The GPL's written offer, and the only form of it that is
                 // any use: a place to get the code. It points at this
                 // application's own repository, which is the work the GPL
                 // covers — the upstream link above covers the profiles.
-                Text("Free software under the GNU GPL v3 or later. You have the right to the corresponding source.")
+                Text(L("Free software under the GNU GPL v3 or later. You have the right to the corresponding source.",
+                       zh: "本软件按 GNU GPL 第 3 版或更高版本发布。您有权获取对应的源代码。"))
                     .font(Theme.Font.sublabel).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 link(AboutWindow.sourceLabel, AboutWindow.sourceURL)
             }
-            Text("The 8 baked print-preview LUTs are derivatives of the profiles and carry the same CC BY-SA 4.0 licence. What was changed, and what was not, is in the changelog below.")
+            Text(L("The eight print-preview LUTs are derived from the profiles and carry the same CC BY-SA 4.0 licence. The changelog below describes the changes.",
+                   zh: "八个印相预览 LUT 派生自材料配置，同样采用 CC BY-SA 4.0 许可。具体变更见下方记录。"))
                 .font(Theme.Font.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -152,7 +165,7 @@ struct AboutWindow: View {
 
     private var licenceList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Licences").font(Theme.Font.groupHeader).foregroundStyle(Theme.text)
+            Text(L("Licences", zh: "许可协议")).font(Theme.Font.groupHeader).foregroundStyle(Theme.text)
             ForEach(AboutWindow.licences) { licence in
                 Button { showing = licence } label: {
                     HStack(spacing: 6) {
@@ -167,14 +180,15 @@ struct AboutWindow: View {
                 .buttonStyle(.plain)
             }
             if let dir = AboutWindow.licenceDirectory {
-                Button("Show the licence files in Finder") {
+                Button(L("Show the licence files in Finder", zh: "在访达中显示许可文件")) {
                     NSWorkspace.shared.activateFileViewerSelecting([dir])
                 }
                 .buttonStyle(.link).font(Theme.Font.caption)
             } else {
                 // Said rather than hidden: a build with no licence texts is a
                 // build that should not have been made.
-                Text("This build carries no licence texts. Run Tools/bundle-licenses.sh and rebuild.")
+                Text(L("This build carries no licence texts. Run Tools/bundle-licenses.sh and rebuild.",
+                       zh: "此构建缺少许可文件。请运行 Tools/bundle-licenses.sh 后重新构建。"))
                     .font(Theme.Font.caption).foregroundStyle(Theme.accent)
             }
         }
@@ -211,13 +225,13 @@ private struct LicenceSheet: View {
             .background(Theme.well, in: RoundedRectangle(cornerRadius: 4))
             HStack {
                 if let url = licence.url {
-                    Button("Show in Finder") {
+                    Button(L("Show in Finder", zh: "在访达中显示")) {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
                     }
                     .buttonStyle(.link).font(Theme.Font.caption)
                 }
                 Spacer()
-                Button("Done", action: dismiss).keyboardShortcut(.defaultAction)
+                Button(L("Done", zh: "完成"), action: dismiss).keyboardShortcut(.defaultAction)
             }
         }
         .padding(16)

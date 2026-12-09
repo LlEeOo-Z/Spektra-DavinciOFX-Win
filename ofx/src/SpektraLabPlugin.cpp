@@ -167,15 +167,17 @@ public:
                                  ? spektralab::ofx::RenderQuality::Preview
                                  : spektralab::ofx::RenderQuality::Full;
         // OFX pixel coordinates start at the lower-left. Resolve row pointers
-        // on the callback thread, then let bounded CPU tasks flip and hash
-        // disjoint rows. The direct Vulkan flip remains opt-in; strided layouts
-        // always use the retained scratch fallback.
+        // on the callback thread. CPU workers pack and hash disjoint rows,
+        // preserving the host's original alpha for output.
         const auto input_begin = spektralab::ofx::diagnostics::Clock::now();
         const auto* bottom = static_cast<const float*>(source->getPixelAddress(sb.x1, sb.y1));
         if (!bottom) OFX::throwSuiteStatusException(kOfxStatFailed);
         const char* gpu_flip = std::getenv("SPEKTRALAB_OFX_GPU_FLIP");
+        const char* pack_setting = std::getenv("SPEKTRALAB_OFX_PACK_RGB");
+        const bool pack_rgb = !pack_setting || std::strcmp(pack_setting, "0") != 0;
         bool input_bottom_up = gpu_flip && *gpu_flip && std::strcmp(gpu_flip, "0") != 0;
-        const auto frame = frame_cache_.acquire(size_t(width) * height * 4);
+        const size_t input_elements = size_t(width) * height * (pack_rgb ? 3u : 4u);
+        const auto frame = frame_cache_.acquire(input_elements);
         frame->input_rows.resize(height);
         for (uint32_t y = 0; y < height; ++y) {
             const auto* row = static_cast<const float*>(
@@ -186,17 +188,17 @@ public:
                     reinterpret_cast<uintptr_t>(bottom) + size_t(height - 1 - y) * width * 4 * sizeof(float))
                 input_bottom_up = false;
         }
-        if (!input_bottom_up) frame->input.resize(size_t(width) * height * 4);
+        if (!input_bottom_up) frame->input.resize(input_elements);
         const uint64_t frame_hash = spektralab::ofx::hash_ofx_rows(
             frame->input_rows.data(), width, height,
-            input_bottom_up ? nullptr : frame->input.data(), frame->row_hashes);
+            input_bottom_up ? nullptr : frame->input.data(), frame->row_hashes, pack_rgb);
         const float* engine_input = input_bottom_up ? bottom : frame->input.data();
         const double input_ms = spektralab::ofx::diagnostics::milliseconds(input_begin);
 
         spektralab::ofx::RenderStats stats;
         const spektralab::ofx::RenderView rendered = frame->renderer.render_view(
             engine_input, width, height, args.time, resource_directory(), settings, &stats,
-            nullptr, quality, &frame_hash, input_bottom_up);
+            nullptr, quality, &frame_hash, input_bottom_up, !input_bottom_up && pack_rgb ? 3u : 4u);
 
         const auto output_begin = spektralab::ofx::diagnostics::Clock::now();
         frame->output_rows.resize(height);
@@ -520,7 +522,7 @@ OFX::ImageEffect* SpektraLabPluginFactory::createInstance(OfxImageEffectHandle h
 
 namespace OFX { namespace Plugin {
 void getPluginIDs(OFX::PluginFactoryArray& ids) {
-    static SpektraLabPluginFactory factory("com.spektralab.ofx.film", 0, 17);
+    static SpektraLabPluginFactory factory("com.spektralab.ofx.film", 0, 18);
     ids.push_back(&factory);
 }
 }}  // namespace OFX::Plugin

@@ -1,4 +1,4 @@
-//  Methods.swift — Codable request/response types for the render service.
+//  Methods.swift — Codable request/response types for the native engine.
 //
 //  One type per method in `spektrafilm/service/service.py`. Field names are
 //  the wire names. Additions made to the service for this client (all
@@ -50,11 +50,8 @@ struct Capabilities: Decodable, Sendable {
     /// to refuse to show the user their photograph.
     var unsupportedTransport: String? {
         guard transportVersion != Capabilities.knownTransportVersion else { return nil }
-        return "This build speaks transport version \(Capabilities.knownTransportVersion); "
-             + "the render service speaks \(transportVersion). "
-             + (transportVersion > Capabilities.knownTransportVersion
-                ? "The service is newer than the app — update the app."
-                : "The service is older than the app — rebuild it from this checkout.")
+        return "The app expects engine transport version \(Capabilities.knownTransportVersion). "
+             + "The bundled engine reports \(transportVersion). Reinstall SpektraLab from a matching build."
     }
 
     var schemaMismatch: String? {

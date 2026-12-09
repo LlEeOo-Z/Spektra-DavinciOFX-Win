@@ -687,7 +687,7 @@ struct ExportPage: View {
                     }
                     .frame(height: M.rowHeight)
                     row(L("Subfolder", zh: "子文件夹")) {
-                        TextField("none", text: recipe.subfolder)
+                        TextField(L("none", zh: "无"), text: recipe.subfolder)
                             .textFieldStyle(.plain)
                             .font(F.label).foregroundStyle(Theme.text)
                             .padding(.horizontal, 8)

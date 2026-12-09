@@ -395,12 +395,50 @@ bool check_failed_encoding_cleanup(const std::string& resources, std::string& er
     return true;
 }
 
+bool check_local_budget(Gpu* gpu, std::string& error) {
+    constexpr size_t mib = 1024 * 1024;
+    const auto initial = gpu->pool_stats();
+    if (!require(initial.vulkan_local_capacity_bytes > 0 &&
+                     initial.vulkan_local_budget_bytes <= initial.vulkan_local_capacity_bytes &&
+                     initial.vulkan_local_limit_bytes == 16 * mib,
+                 "expected a local heap and SPEKTRALAB_VULKAN_VRAM_LIMIT_MIB=16", error)) return false;
+    auto retained = gpu->alloc_persistent(3 * mib, error);
+    auto idle = gpu->alloc(4 * mib, error);
+    if (!retained || !idle) return false;
+    idle.reset();
+    auto large = gpu->alloc(12 * mib, error);
+    if (!large) return false;
+    auto after = gpu->pool_stats();
+    if (!require(after.vulkan_budget_reclaims == initial.vulkan_budget_reclaims + 1 &&
+                     after.vulkan_local_allocated_bytes <= 16 * mib,
+                 "budget did not reclaim idle storage before the new allocation", error)) return false;
+    std::string rejected;
+    if (!require(!gpu->alloc(2 * mib, rejected) && rejected.find("memory budget exceeded") != std::string::npos,
+                 "allocation exceeded the explicit cap while two buffers were live", error)) return false;
+    large.reset();
+    auto recovered = gpu->alloc(2 * mib, error);
+    if (!recovered) return false;
+    std::printf("device-local budget: capacity=%llu budget=%llu usage=%llu driver=%d; "
+                "16 MiB cap, idle reclaim, rejection and recovery passed\n",
+                static_cast<unsigned long long>(initial.vulkan_local_capacity_bytes),
+                static_cast<unsigned long long>(initial.vulkan_local_budget_bytes),
+                static_cast<unsigned long long>(initial.vulkan_local_usage_bytes),
+                int(initial.vulkan_driver_budget));
+    return true;
+}
+
 int main(int argc, char** argv) {
-    if (argc != 2) { std::fprintf(stderr, "usage: spk_vulkan_transfer <resources>\n"); return 2; }
+    const bool budget = argc == 3 && std::strcmp(argv[2], "--budget") == 0;
+    if (argc != 2 && !budget) { std::fprintf(stderr, "usage: spk_vulkan_transfer <resources> [--budget]\n"); return 2; }
     std::string error;
     std::unique_ptr<Gpu> gpu(Gpu::create_vulkan(std::string(argv[1]) + "/vulkan", error));
     if (!gpu) { std::fprintf(stderr, "Vulkan device: %s\n", error.c_str()); return 1; }
     std::printf("Vulkan device: %s\n", gpu->device_name().c_str());
+    if (budget) {
+        if (check_local_budget(gpu.get(), error)) return 0;
+        std::fprintf(stderr, "memory budget: %s\n", error.c_str());
+        return 1;
+    }
     if (!check_batched_lifetimes(gpu.get(), error) || !check_result_ownership(gpu.get(), argv[1], error) ||
         !check_ranges(gpu.get(), error) || !check_compute_transfers(gpu.get(), error) ||
         !check_pool_lifetimes(gpu.get(), error) ||

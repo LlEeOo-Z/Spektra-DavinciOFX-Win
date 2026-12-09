@@ -34,6 +34,15 @@ int mirror_index(int index, int length) {
     return int(j >= uint(length) ? period - j : j);
 }
 
+vec3 weighted_tap(uint source, uint tap, uint taps) {
+    vec3 sample_value = vec3(image_data.value[3 * source],
+                             image_data.value[3 * source + 1],
+                             image_data.value[3 * source + 2]);
+    vec3 weight = vec3(weights.value[tap], weights.value[taps + tap],
+                       weights.value[2 * taps + tap]);
+    return sample_value * weight;
+}
+
 void main() {
     uint pixel = spk_global_index();
     uint height = meta.value[0], width = meta.value[1];
@@ -43,19 +52,23 @@ void main() {
     uint y = pixel / width, x = pixel % width;
     int length = axis == 0u ? int(height) : int(width);
     int base = axis == 0u ? int(y) : int(x);
+    // All taps of an interior pixel use simple strides. Keep the full edge
+    // fold for borders, including axes shorter than the filter radius.
+    bool interior = base >= radius && radius < length - base;
+    uint stride = axis == 0u ? width : 1u;
     uint taps = uint(2 * radius + 1);
     vec3 sum = vec3(0.0);
-    for (int k = -radius; k <= radius; ++k) {
-        int j = mirror != 0u ? mirror_index(base + k, length)
-                             : reflect_index(base + k, length);
-        uint source = axis == 0u ? uint(j) * width + x : y * width + uint(j);
-        uint tap = uint(k + radius);
-        vec3 sample_value = vec3(image_data.value[3 * source],
-                                 image_data.value[3 * source + 1],
-                                 image_data.value[3 * source + 2]);
-        vec3 weight = vec3(weights.value[tap], weights.value[taps + tap],
-                           weights.value[2 * taps + tap]);
-        sum += sample_value * weight;
+    if (interior) {
+        uint source = pixel - uint(radius) * stride;
+        for (uint tap = 0; tap < taps; ++tap, source += stride)
+            sum += weighted_tap(source, tap, taps);
+    } else {
+        for (int k = -radius; k <= radius; ++k) {
+            int j = mirror != 0u ? mirror_index(base + k, length)
+                                 : reflect_index(base + k, length);
+            uint source = axis == 0u ? uint(j) * width + x : y * width + uint(j);
+            sum += weighted_tap(source, uint(k + radius), taps);
+        }
     }
     if (accumulate != 0u)
         sum = vec3(accumulator.value[3 * pixel], accumulator.value[3 * pixel + 1],

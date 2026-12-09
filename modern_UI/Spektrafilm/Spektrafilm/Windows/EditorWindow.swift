@@ -295,12 +295,12 @@ struct CanvasArea: View {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.system(size: 22, weight: .regular))
                         .foregroundStyle(Theme.accent)
-                    Text(L("The render service cannot be used", zh: "渲染服务无法使用"))
+                    Text(L("The render engine is unavailable", zh: "渲染引擎不可用"))
                         .font(Theme.Font.sectionTitle).foregroundStyle(Theme.text)
                     Text(why)
                         .font(Theme.Font.caption).foregroundStyle(Theme.secondaryText)
                         .multilineTextAlignment(.center).frame(maxWidth: 380)
-                    Button(L("Restart the render service", zh: "重启渲染服务")) { session.restartService() }
+                    Button(L("Restart Render Engine", zh: "重新启动渲染引擎")) { session.restartEngine() }
                         .buttonStyle(.plain).font(Theme.Font.caption).foregroundStyle(Theme.accent)
                         .padding(.top, 2)
                 }

@@ -1,17 +1,59 @@
 # ARCHITECTURE.md
 
-How SpektraLab is put together: a SwiftUI app with a C++ Metal render engine
-compiled into it. Written for someone about to change the pipeline, the app or
-the release. Current as of **1.3.0, 2026-10-04**.
+This source snapshot shares a C++ film and print engine between the Windows
+Resolve OFX plug-in and several desktop integrations. §0 identifies those
+integrations. §1 describes the physical model, §2–§4 record the original Metal
+runtime, §5 covers the macOS build, and §7 describes the macOS app. See
+§8 for engine boundaries and §9 for verification.
 
-§0 is the map. §1 is the physical model, §2–§4 the engine's runtime, §5 build
-and release, §6 cost, §7 the macOS app, §8 the engine in detail, §9 how the app
-is verified. Other documents cite these numbers (§3, §7.3, §7.5, §8.2–§8.8), so
-they stay put; new material goes in new subsections.
+The macOS sections preserve upstream design history. RFCs, private drawings
+and camera fixtures mentioned there are external references. A clean checkout
+contains the sources, [API contract](API-SPEC-callable-render-service.md),
+bundled engine resources and [running-app screenshots](screenshots/).
 
 ---
 
 ## 0. The product, end to end
+
+| Integration | Runtime and ownership | Entry point |
+|---|---|---|
+| Resolve on Windows | Resolve owns the input and output frames. The in-process OFX adapter moves float RGBA through its own Vulkan engine. | [OFX](ofx/README.md), [see §0.1](#01-windows-resolve-and-vulkan) |
+| macOS desktop | SwiftUI/AppKit owns the session, sidecar and canvas. The in-process Metal engine returns a texture. | [macOS build](README.md#build-the-macos-app) |
+| Qt Quick on Windows | Qt owns the UI. The native desktop host supplies RAW decode, development and TIFF output. | [Qt guide](windows_UI/README.md) |
+| Tauri desktop | The web UI calls a native host across a sidecar protocol. Its session and display path belong to that host and client. | [Host protocol](desktop/HOST-PROTOCOL.md) |
+| Resolve LUT tools | Offline tools and demo inputs for applying the tracked print models through LUTs. | [Resolve LUT guide](resolve/README.md) |
+
+Shared setup and render stages use the C ABI and the same material data. The
+host adapters own frame delivery, editing state and display or export
+integration. Check the relevant host before changing a shared engine field.
+
+### 0.1 Windows Resolve and Vulkan
+
+```text
+Resolve float RGBA → OFX rows → Vulkan upload → shared C++ pipeline
+→ Vulkan readback → OFX float RGBA output
+```
+
+The plug-in statically links the engine. Core colour setup, profiles and film
+and print stages live under `engine/src/core/` and `engine/src/pipeline/`.
+`engine/src/gpu/vulkan_gpu.cpp` owns Vulkan transfers, submissions and buffer
+lifetimes. The build compiles GLSL under `engine/src/shaders/vulkan/` into
+SPIR-V and packages it alongside the engine data. The macOS backend compiles
+MSL separately.
+
+The bridge distinguishes changes that affect the negative from those that only
+reprint it. It supports the live preview and full-resolution render tiers, and
+copies the original alpha back into the host output. Vulkan records command
+batches and synchronizes when a consumer needs their results. The time for one
+OFX call includes staging and readback. Resolve decoding, timeline processing
+and output encoding contribute separately to export time.
+
+The [OFX guide](ofx/README.md) gives the clean-build commands. See
+[Windows coverage](engine/WINDOWS_FEATURE_COVERAGE.md) for exercised engine
+features, and the [OFX handoff](docs/PROJECT-HANDOFF.zh-CN.md) for plug-in
+validation, per-device measurements and gaps.
+
+### 0.2 macOS desktop
 
 ```
   ┌─ SpektraLab.app ── one arm64 binary, 32 MB, macOS 15+ ────────────────┐
@@ -58,12 +100,12 @@ looks like a refactor.
 
 | topic | read |
 |---|---|
-| the engine: what was built, what parity measures | `rfc/RFC-014-native-cpp-engine.md` §8 |
+| the engine and what parity measures | §8, [engine tests](engine/tests/) |
 | the wire and version negotiation | `CONTRACT-frontend-backend.md`, `API-SPEC-callable-render-service.md` |
-| the colour chain | §7.5, `rfc/RFC-018` |
-| memory | §4, `rfc/RFC-019`, `rfc/RFC-020` |
-| scene latitude · contrast mask · effect strengths | `rfc/RFC-023`, `RFC-024`, `RFC-025` |
-| agents | §7.9, `rfc/RFC-026` |
+| the colour chain | §7.5, [colour science](docs/COLOR-SCIENCE.zh-CN.md) |
+| Metal memory and Vulkan submission | §4, §0.1, [contract §20](API-SPEC-callable-render-service.md#20-vulkan-ordered-command-batches-2026-11-16-ofx-012) |
+| scene latitude, contrast mask and effect strengths | [API contract](API-SPEC-callable-render-service.md) |
+| agents | §7.9 |
 | traps that cost real debugging time | `AGENTS.md` |
 
 ---
@@ -225,9 +267,9 @@ Tools/package.sh           archive → export → verify → floor → DMG → n
   every Mach-O arm64 with `minos` ≤ 15, every metallib ≤ 15.
 - **Versions** live once, in `Tools/gen-project.py` (`MARKETING_VERSION`,
   `BUILD_NUMBER`).
-- **Signing.** Hardened runtime, empty entitlements, ad-hoc signed. Releases
-  are GitHub prereleases as zips; the notes carry the `xattr` quarantine
-  command. `package.sh` exits 1 without a Developer ID, by design.
+- **Signing.** The upstream macOS packaging script supports Developer ID
+  signing and DMG notarization. An unsigned local build has a different
+  distribution path. See `modern_UI/Spektrafilm/Tools/package.sh`.
 - **Updates.** Settings ▸ General checks GitHub's latest release on request
   (RFC-021). The app contacts nothing else, ever.
 - **Licences.** `Tools/bundle-licenses.sh` copies GPL-3.0, CC BY-SA 4.0 and
@@ -238,9 +280,10 @@ Tools/package.sh           archive → export → verify → floor → DMG → n
 
 ## 6. Where the time goes
 
-At 45 MP on an M3 Max a live reprint is ~0.01 s and a full render ~0.87 s
-(§8.7). The largest cost on the open path is Core Image rendering the RAW to a
-float bitmap, not the engine.
+The historical Metal measurements in §8.7 separate live reprint, full render
+and RAW open. On that RAW open path, Core Image decoding to a float bitmap
+accounted for most of the wall time. Consult the [OFX handoff](docs/PROJECT-HANDOFF.zh-CN.md)
+for the distinct Windows pipeline and its measured costs.
 
 The model is **spatial-dominated**: halation and DIR diffusion were the two
 largest nodes in the reference's 12.9 s 45 MP profile, and neither fuses.
@@ -386,6 +429,13 @@ Nothing is written into the photo's folder except exports. A develop writes
 the sidecar and changes the exposure meter's input, so a test opens a **copy**
 of a fixture, never the fixture.
 
+The macOS `Session` still coordinates selection, rendering, cache state,
+sidecar writeback and export. Changes to one of those responsibilities should
+preserve the order of the session's asynchronous state transitions. Extract a
+single responsibility at a time, retaining its injected dependencies and
+tests for sidecar writes, selection changes during batch export and stale
+render rejection.
+
 ### 7.7 Surfaces that show the frame
 
 Every surface that shows a frame shows the canvas's frame. This is the rule
@@ -523,34 +573,34 @@ inside a field. `TypingKeyGuard` is a local key monitor that sends typing keys
 
 ## 8. The native engine
 
-RFC-014, implemented 2026-09-10. Read `rfc/RFC-014-native-cpp-engine.md` §8
-before changing any of this.
+The native engine originated in upstream RFC-014. Use the tracked C header
+and API contract as the implementation references for this snapshot.
 
 ### 8.1 Layout
 
 ```
 engine/include/spektrafilm/spk_engine.h   the whole C ABI
 engine/src/core/        setup maths — no GPU, no pixels, testable alone
-engine/src/gpu/         gpu.hpp (the interface) + the Metal backend
-engine/src/shaders/     the kernels; built by build.sh, not Xcode
+engine/src/gpu/         gpu.hpp and the Metal and Vulkan backends
+engine/src/shaders/     Metal kernels and the vulkan/ GLSL kernels
 engine/src/pipeline/    pipeline · scene_latitude · contrast_mask · blur · engine (the C ABI)
 engine/tools/           bake_resources.py
-engine/tests/           seven parity harnesses, three C++ drivers, the math guard
+engine/tests/           C++ probes, fixtures and Python parity harnesses
 engine/build.sh         lib | dylib | metallib | tests | bundle | all
 ```
 
-The engine compiles **into the app target**; `Tools/gen-project.py` lists its
-translation units, so a new `.cpp` needs the generator or it is silently not
-compiled (a link error, not a missing-file error).
+The engine compiles into the macOS app target. `Tools/gen-project.py` lists
+the translation units, so adding a `.cpp` there requires regenerating the
+project. The CMake build produces the Vulkan engine libraries used by the
+Windows OFX bundle.
 
 ### 8.2 The C ABI
 
-1. **Nothing throws.** Every entry point is `noexcept`; failure is a negative
-   `spk_status` plus `spk_last_error`.
-2. **Ownership never crosses**, with one exception: `spk_result.texture` is
-   returned **+1**, because the app caches textures and a texture the engine
-   reused would silently become a different photograph. Swift takes it with
-   `takeRetainedValue()`.
+1. Fallible entry points report errors through their status or pointer result
+   and `spk_last_error`.
+2. The Metal result's `spk_result.texture` is returned **+1**. Swift takes it
+   with `takeRetainedValue()`. Vulkan supplies an independent CPU buffer
+   released via the corresponding C result-free function.
 3. **Parameters are JSON** — except `spk_print_lut_table`, which hands out an
    engine-owned pointer to 431 kB of float32 for the `.cube` writer.
 
@@ -559,24 +609,26 @@ A C ABI rather than Swift's C++ interop: ABI-stable, narrow, and callable from
 
 ### 8.3 The GPU layer
 
-Five verbs — alloc/upload, dispatch, flush, read, texture — and nothing above
-`gpu.hpp` names Metal.
+`gpu.hpp` defines the shared allocation, transfer, dispatch, synchronization
+and result interface.
 
-**Buffer lifetime is the part to understand first.** A pooled buffer
+In the Metal backend, a pooled buffer
 (`gpu::BufferRef`) is handed out again only when **free** (last handle dropped)
 and **idle** (its last command buffer completed). The first version checked
 only the first: 25 of 27 render-parity cases wrong, no crash, no error.
-Reclaiming only at frame end instead cost 6.4 s and 3.2 GB at 24 MP against
-0.4 s — which looks exactly like a CPU fallback and is not one.
+The Vulkan backend reuses scratch storage in command order with memory
+barriers. Resident session planes and pending submissions have different
+ownership rules. See [the Vulkan contract](API-SPEC-callable-render-service.md#20-vulkan-ordered-command-batches-2026-11-16-ofx-012).
 
 ### 8.4 The kernels
 
-MSL, compiled by `engine/build.sh` into `spektrafilm.metallib`, **not** by
-Xcode: the app sets `MTL_FAST_MATH = YES` for its canvas, and inheriting it
+Metal uses MSL compiled by `engine/build.sh` into `spektrafilm.metallib`.
+The app sets `MTL_FAST_MATH = YES` for its canvas, and inheriting it
 drifts `exp` and fma contraction past the float32 bar, silently.
 `spk_math_probe` computes `a*b - a*b` — exactly 0 under fast math — and
 `spk_engine_create` refuses to start if it is; `check_math_guard.sh` proves the
-guard can fire.
+guard can fire. Vulkan uses CMake and `glslangValidator` for SPIR-V.
+Its `spk_vulkan_*` probes cover individual numerical and execution behaviors.
 
 ### 8.5 Caches, and why a slider is fast
 
@@ -591,8 +643,10 @@ concern: a `print` edit reuses the negative, a `shoot` edit must not.
 
 ### 8.6 Parity: what is measured
 
-All seven harnesses drive the shipping binary through `spk_ctypes.py` against
-the upstream Python oracle.
+The harnesses can drive a locally built engine through `spk_ctypes.py`
+against a separately installed upstream Python oracle. The table records
+historical Metal results. A clean checkout does not include the reference
+package or camera inputs.
 
 | harness | holds | result |
 |---|---|---|
@@ -601,7 +655,7 @@ the upstream Python oracle.
 | `parity_render.py` | 27 configurations, 1 MP | 0 failed, max 2.3e-5 |
 | `parity_session.py` | every wire field on a *live* session | 0 failed |
 | `parity_grain.py` | grain mean/std/skew at 9 densities | 0 failed |
-| `parity_exposure.py` | the meter's four modes | — |
+| `parity_exposure.py` | exposure intents and session metering | shared fields use the external oracle. Declared native-only fields compare warm and fresh native sessions |
 | `parity_lut.py` | 8 print tables, LUT apply, DI normalisation | tables bit-exact, max 8.0e-6 |
 
 The render bar is **measured**: 3e-5 absolute, because the validated Python
@@ -612,9 +666,16 @@ user's path — open once, move sliders — and that gap hid a bug that broke
 twelve print-layer fields. `build.sh dylib` does not rebuild the C++ drivers:
 rebuild them, or three harnesses grade a stale engine green.
 
+Vulkan's analytic tests, synthetic renders and OFX bridge checks cover their
+selected cases. Whole-image Metal/Python parity remains unverified on Vulkan.
+The native frame-replacement test covers exposure-related behavior on
+Vulkan without the Python oracle. [Windows coverage](engine/WINDOWS_FEATURE_COVERAGE.md)
+
 ### 8.7 Speed and size, measured
 
-45 MP, warm, M3 Max:
+Historical upstream measurements at 45 MP on an M3 Max, with the engine
+already warm. The original RAW and recorded configuration are external
+fixtures. These results have no automated performance gate in this snapshot.
 
 | tier | first | reprint | LUT flip |
 |---|---|---|---|
@@ -647,10 +708,10 @@ it carries no profile. The package is one folder of exactly two files.
 
 ### 8.9 Node timings measure encode time unless you ask
 
-Dispatches batch into one command buffer, so a timer around a node measures
-*encoding*. `progress.node_times` is empty unless `SPEKTRAFILM_NODE_TIMINGS=1`,
-which flushes per node. An empty field is honest; a plausible wrong number is
-not.
+CPU timers around dispatches can measure command encoding without GPU
+completion. `SPEKTRAFILM_NODE_TIMINGS=1` forces completion for attribution
+and changes submission behavior. Keep detailed diagnostics separate from
+normal wall-clock benchmarks.
 
 ### 8.10 The film edge, and what a unit of the filters is
 
@@ -674,14 +735,27 @@ not.
 ## 9. Verification
 
 ```
-SpektrafilmTests      the full suite — ~550 tests, ~350 s with fixtures
-SpektrafilmFrontend   everything but the real-negative class — ~7 s
-engine/tests/         parity harnesses (§8.6), gpu_smoke, check_math_guard.sh
+SpektrafilmTests      macOS app suite, including camera-fixture-dependent cases
+SpektrafilmFrontend   macOS frontend test scheme
+engine/tests/         analytic and backend probes, plus the external-oracle harnesses
+ofx/                  load, output-layout and bridge probes
 ```
 
-- **Read the duration, not the failure count.** Without the camera fixtures
-  (`tests/` symlink, gitignored — the right target differs per checkout) the
-  suite skips 25 cases and still reports `0 failures`, in ~18 s.
+The checked-in workflows cover narrower paths than the fixture and host
+checks. The [macOS workflow](.github/workflows/build.yml) builds the app and
+runs selected math, geometry and parameter tests. The [Windows workflow](.github/workflows/windows.yml)
+builds the OFX and Qt targets, checks the OFX exports, bundle resources and CPU
+output layouts, and exercises Qt's CPU-side frame and edit handling. The
+[desktop workflow](.github/workflows/desktop.yml) covers the Tauri builds and
+the tested Linux software Vulkan path. A hosted runner result establishes
+only the checks in that workflow. GPU and Resolve acceptance require a
+graphics driver, suitable hardware and the target host.
+
+- **Record the actual run.** Note the source revision, toolchain, test and
+  skip counts and which external fixtures were supplied. A skipped case can
+  leave a green result. Camera fixtures are supplied externally through a
+  gitignored `tests/` symlink. Historical timings describe particular machines
+  and test selections.
 - **A green unit is not a correct surface.** Each unit of the navigator was
   right and it showed the wrong picture. `SurfaceAgreementTests` puts a crop
   and a quarter turn on the frame, reads a surface, and compares it with the

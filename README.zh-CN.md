@@ -1,14 +1,21 @@
-# SpektraLab™
+# Spektra-DavinciOFX-Win
 
-[English](README.md) · **简体中文** · [spektralab.app](https://spektralab.app)
+[English](README.md) · **简体中文**
 
-macOS 上的胶片与放大相纸模拟器。打开一张 RAW，选好胶片和相纸，约一秒内得到一张按物理过程建模的照片——颗粒、光晕、成色剂耦合、放大机滤色，一样不少。
+本仓库维护 **Windows 版 DaVinci Resolve 的 SpektraLab OFX 插件**，更新在
+`main`。使用者可先阅读 [OFX 插件介绍](docs/OFX-INTRO.zh-CN.md)、
+[构建与安装](ofx/README.md)和 [CST 接线说明](docs/OFX-CONTROLS.zh-CN.md)。
+源码还包含共同的 C++ 引擎和导入快照中的其他前端，各后端的功能与验收范围不同。
+
+## 上游 macOS 桌面版
+
+macOS 上的胶片与放大相纸模拟器。打开 RAW、选好胶片和相纸后，可按物理过程渲染颗粒、光晕、成色剂耦合和放大机滤色。
 
 ![SpektraLab：曼哈顿下城，Kodak Portra 160 胶片，Kodak Vision 2383 放映拷贝片](screenshots/Screenshot_ZH_HANS.png)
 
 - **光谱计算，不是 LUT。** 光线以 81 个波长穿过胶片与相纸各自的染料层，和暗房里的过程一致。
 - **物理尺度。** 告诉它底片是 120 还是 135，颗粒、光晕和成色剂扩散就按画幅以微米为单位缩放。
-- **快。** C++ Metal 引擎直接编译进应用：4500 万像素在预览尺寸下重印约 0.01 秒，全分辨率渲染不到一秒。
+- **Metal 引擎。** macOS 应用直接编译 C++ 渲染引擎。[历史测量记录](ARCHITECTURE.md#87-speed-and-size-measured)
 - **一条色彩管线。** 全程 ProPhoto RGB；每次导出只做一次色域映射，映射到你指定的色彩空间，写入前可先软打样。
 - **胶片本身。** “片边”把画面印在它自己的胶片上——片基、齿孔、各胶片自己的片边字与格号，均按真实胶片实测——支持 135、半格、XPan、645 至 6×9、6×12 与 6×17。“日期后背”把日期曝在底片上。
 - **半格拼接。** 两张照片同在一段胶片上，左右或上下排列，各自有独立的曝光、白平衡、印相与调色。
@@ -18,9 +25,9 @@ macOS 上的胶片与放大相纸模拟器。打开一张 RAW，选好胶片和�
 |---|---|
 | ![前后对比](screenshots/natural_halation.png) | ![1:1 颗粒](screenshots/physically_accurate_grain.png) |
 
-## 安装
+### 安装上游 macOS 应用
 
-从 [spektralab.app](https://spektralab.app) 或 [Releases](https://github.com/JamesQiu2005/SpektraLab/releases) 下载 DMG，打开后把 SpektraLab 拖进“应用程序”文件夹。应用已用 Developer ID 签名，并通过 Apple 公证，可以像其他应用一样直接打开。
+从 [spektralab.app](https://spektralab.app) 或 [上游 macOS 发布页](https://github.com/JamesQiu2005/SpektraLab/releases) 下载 DMG，打开后把 SpektraLab 拖进“应用程序”文件夹。应用已用 Developer ID 签名，并通过 Apple 公证，可以像其他应用一样直接打开。
 
 需要 Apple 芯片、macOS 15 或更高版本。
 
@@ -51,7 +58,7 @@ Film Edge 和 Date Back 不参与同步；拍摄时白平衡和场景放置拟�
 
 在胶片条上拖动缩略图即可调整文件夹内的顺序，顺序按文件夹保存。从访达拖入的文件仍然直接打开并编辑。
 
-## 构建
+## 构建 macOS 应用
 
 Xcode 26.6。
 
@@ -64,28 +71,33 @@ xcodebuild -project Spektrafilm.xcodeproj -scheme Spektrafilm \
 
 `engine/resources/` 有改动时请重新运行 `engine/build.sh bundle`。若 Xcode 突然找不到 `metal`，清理构建文件夹（⇧⌘K）即可：Metal 工具链的挂载路径变了，而旧构建缓存了原路径。
 
-## 测试
+## 测试 macOS 应用
 
 ```bash
+cd modern_UI/Spektrafilm
 xcodebuild -project Spektrafilm.xcodeproj -scheme SpektrafilmTests \
-           -derivedDataPath build/DerivedData test       # 约 550 个用例，约 6 分钟
+           -derivedDataPath build/DerivedData test
 ```
 
-相机测试样片来自上游 `spektrafilm` 仓库，通过 `tests` 软链接接入（`ln -s ../spektrafilm/tests tests`）。缺少样片时有 25 个用例会被跳过，运行结果依然显示 0 失败，只需约 20 秒——请以耗时判断，而非失败数。
+需要样片的测试通过仓库根目录的 `tests/` 软链接读取另行提供的相机样片。
+请记录当前提交实际执行和跳过的用例数。[验证与外部样片](ARCHITECTURE.md#9-verification)
 
 ## 目录
 
 | | |
 |---|---|
 | `modern_UI/Spektrafilm/` | 应用本体：SwiftUI、AppKit、Metal |
-| `engine/` | C++20 渲染引擎、MSL 着色器与 C ABI |
-| `engine/resources/` | 预烘焙常量、28 款胶片与相纸配置、放大 LUT |
+| `engine/` | 共享 C++20 管线、Metal/MSL 与 Vulkan/GLSL 内核、C ABI |
+| `engine/resources/` | 随库提供的预烘焙常量、材料配置和印相 LUT |
+| `ofx/` | Windows Resolve OFX 插件和桥接探针 |
+| `resolve/` | Resolve 印相 LUT 工具和演示输入 |
+| `windows_UI/`、`desktop/` | Qt Quick 和 Tauri 桌面前端 |
 | `ARCHITECTURE.md` | 整体结构——从这里开始读 |
 | `AGENTS.md` | 约定，以及真正耗过时间的坑 |
 
 ## Windows 开发版
 
-本分支增加了 C++/Vulkan 后端、原生 LibRaw 解码、RGB16 TIFF 导出和 Windows 桌面界面。
+仓库也保留 C++/Vulkan 后端、原生 LibRaw 解码、RGB16 TIFF 导出和 Windows 桌面界面。
 构建方法见 [Windows 说明](engine/WINDOWS.md)，已验证功能及限制见 [功能覆盖表](engine/WINDOWS_FEATURE_COVERAGE.md)。
 [Qt Quick 前端](windows_UI/README.md) 已开始复刻胶片与相纸编辑布局，同时保留[最小 Win32 窗口](engine/WINDOWS_DESKTOP.md)。
 上文介绍的 macOS 产品还包含尚未完成 Windows 迁移的界面与显示功能。
@@ -94,8 +106,7 @@ xcodebuild -project Spektrafilm.xcodeproj -scheme SpektrafilmTests \
 
 欢迎提交 Pull Request，请遵守以下三条规则：
 
-- **Windows 与 Linux 相关的工作只提交到 `Windows_Linux` 分支，不要提交到 `main`。**
-  `main` 是 macOS 产品；针对它的 Windows 或 Linux 相关 PR 会被关闭，并请你改投目标分支。
+- **本仓库的更新提交到 `main`。** 上游桌面产品仓库有独立的分支规则。
 - **把工作拆成可审阅的多个提交。** 每个提交只做一件事，提交信息写清做了什么、为什么。
   把整个功能、重命名和格式调整塞进一个大提交的 PR 无法审阅，不会被合并。
 - **尊重开源社区。** 保留许可与致谢（见下文），注明你所依赖的他人工作，在 issue 与评审中保持礼貌。
