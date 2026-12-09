@@ -9,12 +9,13 @@
 #include <vector>
 using namespace spektralab::ofx;
 int main(int argc,char** argv) try {
-    if (argc < 3) throw std::runtime_error("usage: headroom_performance <resources> <4K_GBR32F_photo> [--stock-defaults] [--prepared-rgba|--prepared-rgb] [--verify]");
-    bool defaults = false, verify = false;
+    if (argc < 3) throw std::runtime_error("usage: headroom_performance <resources> <4K_GBR32F_photo> [--stock-defaults] [--lock-exposure] [--prepared-rgba|--prepared-rgb] [--verify]");
+    bool defaults = false, verify = false, lock_exposure = false;
     uint32_t channels = 0;
     for (int i = 3; i < argc; ++i) {
         const std::string option = argv[i];
         if (option == "--stock-defaults") defaults = true;
+        else if (option == "--lock-exposure") lock_exposure = true;
         else if (option == "--prepared-rgba") channels = 4;
         else if (option == "--prepared-rgb") channels = 3;
         else if (option == "--verify") verify = true;
@@ -30,6 +31,10 @@ int main(int argc,char** argv) try {
     for(uint32_t y=0;y<h;++y) {inrows[y]=input.data()+size_t(y)*w*4;outrows[y]=output.data()+size_t(y)*w*4;}
     Renderer renderer;RenderSettings settings;
     settings.auto_exposure = settings.halation_active = defaults;
+    if (lock_exposure) {
+        settings.auto_exposure = true;
+        settings.exposure_locked = true;
+    }
     std::vector<float> prepared;
     std::vector<uint64_t> row_hashes;
     std::cout<<"iteration,quality,float,bridge_ms,engine_ms,output_ms,total_ms,engine_w,engine_h,cache_hit,input_ms,open_ms,fingerprint\n";

@@ -15,6 +15,10 @@ def stage_medians(samples):
     return {field: statistics.median(float(row[field]) for row in samples) for field in STAGES}
 
 
+def p95(sorted_values):
+    return sorted_values[math.ceil(0.95 * len(sorted_values)) - 1]
+
+
 def interval_summary(intervals):
     events = []
     for start, end in intervals:
@@ -46,7 +50,12 @@ def summarize(rows, window_seconds=None):
     result = []
     for run, samples in groups.items():
         report = {"run_id": run, "callbacks": len(samples)}
-        report.update(interval_summary([(float(r["start_ms"]), float(r["end_ms"])) for r in samples]))
+        intervals = [(float(r["start_ms"]), float(r["end_ms"])) for r in samples]
+        report.update(interval_summary(intervals))
+        origin = min(start for start, _ in intervals)
+        span = max(end for _, end in intervals) - origin
+        report["callback_span_ms"] = span
+        report["between_callbacks_ms"] = max(0, span - report["occupied_ms"])
         report["quality_counts"] = dict(collections.Counter(r["quality"] for r in samples))
         report["host_modes"] = dict(collections.Counter(
             f'interactive={r["interactive"]},draft={r["draft"]},sequential={r["sequential"]}'
@@ -59,7 +68,6 @@ def summarize(rows, window_seconds=None):
                 [(float(r["start_ms"]), float(r["end_ms"])) for r in subset])
         if window_seconds is not None:
             windows = collections.defaultdict(list)
-            origin = min(float(row["start_ms"]) for row in samples)
             for row in samples:
                 offset = (float(row["start_ms"]) - origin) / 1000
                 windows[int(offset // window_seconds), row["quality"]].append(row)
@@ -67,6 +75,10 @@ def summarize(rows, window_seconds=None):
                 {"offset_seconds": bucket * window_seconds, "quality": quality,
                  "callbacks": len(rows),
                  "cache_hits": sum(row.get("result_cache_hit") == "1" for row in rows),
+                 "callback_p95_ms": p95(sorted(float(r["callback_total_ms"]) for r in rows)),
+                 "frame_sizes": dict(collections.Counter(
+                     f'{r["width"]}x{r["height"]} -> {r["engine_width"]}x{r["engine_height"]}'
+                     for r in rows)),
                  "stages_median_ms": stage_medians(rows)}
                 for (bucket, quality), rows in sorted(windows.items())]
         result.append(report)
@@ -115,7 +127,7 @@ def compare_full_render(baseline, candidate):
         if any(not math.isfinite(value) or value < 0 for value in values):
             raise ValueError(f"invalid timing value in {field}")
         return {"median": statistics.median(values),
-                "p95": values[math.ceil(0.95 * len(values)) - 1]}
+                    "p95": p95(values)}
 
     if before_size != after_size or workload(before) != workload(after):
         raise ValueError("full-resolution frame times or host render modes differ between runs")

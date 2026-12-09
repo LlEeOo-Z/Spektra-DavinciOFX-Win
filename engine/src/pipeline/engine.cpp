@@ -506,8 +506,7 @@ bool downscale_compact(gpu::Gpu* gpu, const Image& src, uint32_t oh, uint32_t ow
     weights.reserve(vertical_weights.size() + horizontal_weights.size());
     for (double weight : vertical_weights) weights.push_back(float(weight));
     for (double weight : horizontal_weights) weights.push_back(float(weight));
-    const auto table = gpu->upload(weights.data(), weights.size() * sizeof(float), error);
-    if (!table) return false;
+    const auto table = gpu::Arg::inline_bytes(weights.data(), weights.size());
 
     Image rows;
     rows.h = 2 * oh; rows.w = src.w; rows.c = 3;
@@ -518,11 +517,11 @@ bool downscale_compact(gpu::Gpu* gpu, const Image& src, uint32_t oh, uint32_t ow
     if (!out.buf) return false;
 
     uint32_t meta[7] = {src.h, src.w, oh, ow, uint32_t(ry), uint32_t(rx), 0u};
-    if (!gpu->dispatch("spk_tier_downscale", {gpu::Arg::buf(src.buf), gpu::Arg::buf(table),
+    if (!gpu->dispatch("spk_tier_downscale", {gpu::Arg::buf(src.buf), table,
                            gpu::Arg::inline_bytes(meta, 7), gpu::Arg::buf(rows.buf)},
                        rows.pixels(), error)) return false;
     meta[6] = 1u;
-    return gpu->dispatch("spk_tier_downscale", {gpu::Arg::buf(rows.buf), gpu::Arg::buf(table),
+    return gpu->dispatch("spk_tier_downscale", {gpu::Arg::buf(rows.buf), table,
                              gpu::Arg::inline_bytes(meta, 7), gpu::Arg::buf(out.buf)},
                          out.pixels(), error);
 }

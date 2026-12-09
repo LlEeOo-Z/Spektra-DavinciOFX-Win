@@ -522,7 +522,7 @@ OFX::ImageEffect* SpektraLabPluginFactory::createInstance(OfxImageEffectHandle h
 
 namespace OFX { namespace Plugin {
 void getPluginIDs(OFX::PluginFactoryArray& ids) {
-    static SpektraLabPluginFactory factory("com.spektralab.ofx.film", 0, 19);
+    static SpektraLabPluginFactory factory("com.spektralab.ofx.film", 0, 20);
     ids.push_back(&factory);
 }
 }}  // namespace OFX::Plugin

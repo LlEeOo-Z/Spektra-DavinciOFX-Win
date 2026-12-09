@@ -46,14 +46,13 @@ bool Blur::fir(const Image& img, const double sigmas[3], double truncate, const 
         for (size_t i = 0; i < kernels[c].size(); ++i)
             table[size_t(c) * (2 * R + 1) + (R - r + i)] = float(kernels[c][i]);
     }
-    gpu::BufferRef w = gpu_->upload(table.data(), table.size() * sizeof(float), error);
-    if (!w) return false;
 
     double wt[3];
     broadcast3(weight, wt, 1.0);
     const float wtf[3] = {float(wt[0]), float(wt[1]), float(wt[2])};
-    gpu::BufferRef wt_buf = gpu_->upload(wtf, sizeof wtf, error);
-    if (!wt_buf) return false;
+
+    const auto filter = gpu::Arg::inline_bytes(table.data(), table.size());
+    const auto mix = gpu::Arg::inline_bytes(wtf, 3);
 
     // The reference runs vertical then horizontal, and the fused multiply-add
     // rides on the second pass.
@@ -65,12 +64,12 @@ bool Blur::fir(const Image& img, const double sigmas[3], double truncate, const 
     const uint32_t meta_h[6] = {img.h, img.w, uint32_t(R), 1, acc ? 1u : 0u, 0};
     const size_t n = img.pixels();
     if (!gpu_->dispatch("spk_sep_fir_acc",
-                        {gpu::Arg::buf(img.buf), gpu::Arg::buf(w), gpu::Arg::buf(dummy),
-                         gpu::Arg::buf(wt_buf), gpu::Arg::inline_bytes(meta_v, 6), gpu::Arg::buf(tmp.buf)},
+                        {gpu::Arg::buf(img.buf), filter, gpu::Arg::buf(dummy),
+                         mix, gpu::Arg::inline_bytes(meta_v, 6), gpu::Arg::buf(tmp.buf)},
                         n, error)) return false;
     return gpu_->dispatch("spk_sep_fir_acc",
-                          {gpu::Arg::buf(tmp.buf), gpu::Arg::buf(w), gpu::Arg::buf(dummy),
-                           gpu::Arg::buf(wt_buf), gpu::Arg::inline_bytes(meta_h, 6), gpu::Arg::buf(out.buf)},
+                          {gpu::Arg::buf(tmp.buf), filter, gpu::Arg::buf(dummy),
+                           mix, gpu::Arg::inline_bytes(meta_h, 6), gpu::Arg::buf(out.buf)},
                           n, error);
 }
 
@@ -93,14 +92,13 @@ bool Blur::iir(const Image& img, const double sigmas[3], const bool active[3],
     }
     if (!any && !acc) { out = img; return true; }
 
-    gpu::BufferRef coef_buf = gpu_->upload(coef, sizeof coef, error);
-    gpu::BufferRef act_buf = gpu_->upload_u32(act, 3, error);
-    if (!coef_buf || !act_buf) return false;
     double wt[3];
     broadcast3(weight, wt, 1.0);
     const float wtf[3] = {float(wt[0]), float(wt[1]), float(wt[2])};
-    gpu::BufferRef wt_buf = gpu_->upload(wtf, sizeof wtf, error);
-    if (!wt_buf) return false;
+
+    const auto coefficients = gpu::Arg::inline_bytes(coef, 24);
+    const auto channels = gpu::Arg::inline_bytes(act, 3);
+    const auto mix = gpu::Arg::inline_bytes(wtf, 3);
 
     // **Two launches and one plane.** The vertical pass runs first, in place
     // over the destination; the horizontal pass is the *same kernel* with
@@ -128,13 +126,13 @@ bool Blur::iir(const Image& img, const double sigmas[3], const bool active[3],
     const uint32_t meta_h[4] = {img.h, img.w, 0u, 1u};
     const uint32_t meta_v[4] = {img.h, img.w, acc ? 1u : 0u, 0u};
     if (!gpu_->dispatch("spk_iir_df_acc",
-                        {gpu::Arg::buf(img.buf), gpu::Arg::buf(coef_buf), gpu::Arg::buf(act_buf),
-                         gpu::Arg::buf(dummy->buf), gpu::Arg::buf(wt_buf),
+                        {gpu::Arg::buf(img.buf), coefficients, channels,
+                         gpu::Arg::buf(dummy->buf), mix,
                          gpu::Arg::inline_bytes(meta_h, 4), gpu::Arg::buf(out.buf)},
                         size_t(img.h) * 3, error)) return false;
     if (!gpu_->dispatch("spk_iir_df_acc",
-                        {gpu::Arg::buf(out.buf), gpu::Arg::buf(coef_buf), gpu::Arg::buf(act_buf),
-                         gpu::Arg::buf(dummy->buf), gpu::Arg::buf(wt_buf),
+                        {gpu::Arg::buf(out.buf), coefficients, channels,
+                         gpu::Arg::buf(dummy->buf), mix,
                          gpu::Arg::inline_bytes(meta_v, 4), gpu::Arg::buf(out.buf)},
                         size_t(img.w) * 3, error)) return false;
     // What a `Swept` stage reports: this pass covers the plane once, as one
@@ -277,27 +275,21 @@ bool Blur::lincomb(const Image& x, const Image& y, const double a[3], const doub
                    Image& out, std::string& error) {
     const float af[3] = {float(a[0]), float(a[1]), float(a[2])};
     const float bf[3] = {float(b[0]), float(b[1]), float(b[2])};
-    gpu::BufferRef ab = gpu_->upload(af, sizeof af, error);
-    gpu::BufferRef bb = gpu_->upload(bf, sizeof bf, error);
-    if (!ab || !bb) return false;
     if (!alloc_like(x, out, error)) return false;
     const uint32_t n[1] = {uint32_t(x.elements())};
     return gpu_->dispatch("spk_lincomb3",
-                          {gpu::Arg::buf(x.buf), gpu::Arg::buf(y.buf), gpu::Arg::buf(ab),
-                           gpu::Arg::buf(bb), gpu::Arg::inline_bytes(n, 1), gpu::Arg::buf(out.buf)},
+                          {gpu::Arg::buf(x.buf), gpu::Arg::buf(y.buf), gpu::Arg::inline_bytes(af, 3),
+                           gpu::Arg::inline_bytes(bf, 3), gpu::Arg::inline_bytes(n, 1), gpu::Arg::buf(out.buf)},
                           x.elements(), error);
 }
 
 bool Blur::affine(const Image& x, const double s[3], const double t[3], Image& out, std::string& error) {
     const float sf[3] = {float(s[0]), float(s[1]), float(s[2])};
     const float tf[3] = {float(t[0]), float(t[1]), float(t[2])};
-    gpu::BufferRef sb = gpu_->upload(sf, sizeof sf, error);
-    gpu::BufferRef tb = gpu_->upload(tf, sizeof tf, error);
-    if (!sb || !tb) return false;
     if (!alloc_like(x, out, error)) return false;
     const uint32_t n[1] = {uint32_t(x.elements())};
     return gpu_->dispatch("spk_affine3",
-                          {gpu::Arg::buf(x.buf), gpu::Arg::buf(sb), gpu::Arg::buf(tb),
+                          {gpu::Arg::buf(x.buf), gpu::Arg::inline_bytes(sf, 3), gpu::Arg::inline_bytes(tf, 3),
                            gpu::Arg::inline_bytes(n, 1), gpu::Arg::buf(out.buf)},
                           x.elements(), error);
 }

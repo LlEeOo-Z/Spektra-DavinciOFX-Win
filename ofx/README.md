@@ -73,7 +73,9 @@ elapsed time and output frame count. For 4K60 playback, record Resolve's viewer
 FPS and whether the callbacks actually ran at full 3840×2160 resolution. Use
 a separate launch/trace for playback and export. Running the analyzer below
 breaks callbacks into ten-second windows and keeps full and draft samples
-apart. Its callback timings help explain changes in Resolve's performance.
+apart. Each window reports host and engine frame sizes and callback P95.
+The summary also reports gaps between the first and last recorded callbacks.
+These gaps can include pauses, host processing and scheduling.
 
 ```powershell
 python ofx/tools/analyze_timing.py $env:SPEKTRALAB_OFX_TIMING_LOG --window-seconds 10

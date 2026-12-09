@@ -46,6 +46,8 @@ class TimingTests(unittest.TestCase):
         self.assertEqual(result[0]["max_overlapping_callbacks"], 2)
         self.assertEqual(result[0]["instances"]["1"]["max_overlapping_callbacks"], 1)
         self.assertEqual(result[0]["occupied_ms"], 10)
+        self.assertEqual(result[0]["callback_span_ms"], 10)
+        self.assertEqual(result[0]["between_callbacks_ms"], 0)
         self.assertEqual(result[1]["max_overlapping_callbacks"], 1)
 
     def test_window_medians_separate_full_and_draft_callbacks(self):
@@ -53,13 +55,19 @@ class TimingTests(unittest.TestCase):
             return dict(dict.fromkeys(STAGES, str(ms)), run_id="a", schema_version="2",
                         instance="one", start_ms=str(start), end_ms=str(start + ms),
                         quality=quality, interactive="0", draft="0", sequential="1",
-                        scale_x="1", scale_y="1", result_cache_hit=hit)
+                        scale_x="1", scale_y="1", result_cache_hit=hit,
+                        width="3840", height="2160", engine_width="3840" if quality == "full" else "960",
+                        engine_height="2160" if quality == "full" else "540")
         rows = [row(2100, "full", 110), row(100, "full", 50),
                 row(100, "live", 12), row(1100, "full", 90, "1")]
-        windows = summarize(rows, window_seconds=2)[0]["windows"]
+        report = summarize(rows, window_seconds=2)[0]
+        windows = report["windows"]
         self.assertEqual([(w["offset_seconds"], w["quality"], w["callbacks"],
                            w["cache_hits"], w["stages_median_ms"]["engine_ms"]) for w in windows],
                          [(0, "full", 2, 1, 70), (0, "live", 1, 0, 12), (2, "full", 1, 0, 110)])
+        self.assertEqual(windows[0]["callback_p95_ms"], 90)
+        self.assertEqual(windows[1]["frame_sizes"], {"3840x2160 -> 960x540": 1})
+        self.assertEqual(report["between_callbacks_ms"], 1860)
 
     def test_comparison_checks_tail_and_excludes_cold_cached_and_draft(self):
         baseline = [export_sample("a", frame) for frame in range(40)]
