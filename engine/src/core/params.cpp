@@ -211,6 +211,7 @@ const SchemaField kFields[] = {
     {"auto_exposure_locked", "camera.auto_exposure_locked", B, SHOOT, false, 0, 0, false},
     {"auto_exposure_locked_ev", "camera.auto_exposure_locked_ev", F, SHOOT, true, -8.0, 8.0, false},
     {"halation_headroom_ev",     "film_render.halation.headroom_ev",      F, SHOOT, true, 0.0, 8.0, false},
+    {"scan_color_space",         "io.scan_color_space",                  S, PRINT, false, 0, 0, false},
     // The app's *preview resolution*: the `live` tier's long edge, and so the
     // size every interactive edit renders at. PRINT layer, because it is a
     // decision about the canvas rather than about the film -- but it is one of
@@ -319,6 +320,7 @@ std::string* str_slot(Params& p, const std::string& path) {
     if (path == "io.input_color_space") return &p.io.input_color_space;
     if (path == "enlarger.illuminant") return &p.enlarger.illuminant;
     if (path == "io.output_color_space") return &p.io.output_color_space;
+    if (path == "io.scan_color_space") return &p.io.scan_color_space;
     if (path == "camera.auto_exposure_method") return &p.camera.auto_exposure_method;
     if (path == "camera.filter") return &p.camera.filter;
     if (path == "camera.scene_latitude.norm") return &p.camera.scene_latitude.norm;

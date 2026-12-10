@@ -343,14 +343,14 @@ int main(int argc, char** argv) {
             require(spk::load_profile(resources, catalogue.film_stock, profile, error),
                     "cannot read film metadata for " + catalogue.film_stock);
             require(profile.info.target_print == spektralab::ofx::print_stock_for_choice(
-                        int(i), int(spektralab::ofx::kPrintStockOptionCount)),
+                        int(i), int(spektralab::ofx::kPrintStockOptionCount)).value,
                     "matching print option differs from target_print for " + catalogue.film_stock);
         }
         ++checks;
         catalogue.film_stock = "kodak_portra_400";
         for (size_t i = 0; i < spektralab::ofx::kPrintStockOptionCount; ++i) {
             catalogue.print_stock = spektralab::ofx::kPrintStockOptions[i].value;
-            require(catalogue.print_stock == spektralab::ofx::print_stock_for_choice(1, int(i)),
+            require(catalogue.print_stock == spektralab::ofx::print_stock_for_choice(1, int(i)).value,
                     "explicit print option became dependent on film");
             const auto out = catalogue_renderer.render(
                 input.data(), kWidth, kHeight, 7.0, resources, catalogue, &stats);
@@ -366,7 +366,7 @@ int main(int argc, char** argv) {
         const auto endura = matching_renderer.render(input.data(), kWidth, kHeight, 8.0,
                                                      resources, matching, &stats);
         const int match_film_print = int(spektralab::ofx::kPrintStockOptionCount);
-        matching.print_stock = spektralab::ofx::print_stock_for_choice(1, match_film_print);
+        matching.print_stock = spektralab::ofx::print_stock_for_choice(1, match_film_print).value;
         const auto fuji = matching_renderer.render(input.data(), kWidth, kHeight, 8.0,
                                                    resources, matching, &stats);
         require_print_reprint(stats, "match film print");
@@ -378,7 +378,7 @@ int main(int argc, char** argv) {
                                          resources, explicit_pair, nullptr) == fuji,
                 "matching 400H print differs from a fresh explicit Crystal Archive print");
         matching.film_stock = "kodak_vision3_500t";
-        matching.print_stock = spektralab::ofx::print_stock_for_choice(15, match_film_print);
+        matching.print_stock = spektralab::ofx::print_stock_for_choice(15, match_film_print).value;
         const auto film_change = matching_renderer.render(input.data(), kWidth, kHeight, 8.0,
                                                           resources, matching, &stats);
         require(stats.invalidated == "shoot" && !stats.negative_was_cached,
@@ -403,6 +403,29 @@ int main(int argc, char** argv) {
                     stats.invalidated == "shoot" && !stats.negative_was_cached,
                 "working space: switching to sRGB did not invalidate the negative");
         require(legacy != rec2020, "working space: Rec.2020 and sRGB outputs are identical");
+        ++checks;
+
+        color_settings.desktop_srgb_scan = true;
+        require(color_renderer.render(input.data(), kWidth, kHeight, 9.0, resources,
+                                      color_settings, &stats) == legacy,
+                "sRGB scan should be a no-op when working in linear Rec.709");
+        require_print_reprint(stats, "sRGB scan in linear Rec.709");
+        color_settings.working_color_space = "ITU-R BT.2020";
+        const auto desktop_look = color_renderer.render(input.data(), kWidth, kHeight, 9.0, resources,
+                                                        color_settings, &stats);
+        require(desktop_look != rec2020, "sRGB scan did not affect the wide-gamut render");
+        color_settings.desktop_srgb_scan = false;
+        require(color_renderer.render(input.data(), kWidth, kHeight, 9.0, resources,
+                                      color_settings, &stats) == rec2020,
+                "switching back to follow working space did not restore the original output");
+        require_print_reprint(stats, "return to working gamut");
+        color_settings.desktop_srgb_scan = true;
+        const auto desktop_next = color_renderer.render(input.data(), kWidth, kHeight, 10.0, resources,
+                                                        color_settings, &stats);
+        require(stats.replaced_frame && desktop_next == desktop_look,
+                "frame replacement lost the scan gamut edit");
+        color_renderer.render(input.data(), kWidth, kHeight, 10.0, resources, color_settings, &stats);
+        require_result_cache(stats, "sRGB scan repeated frame");
         ++checks;
 
         Renderer direct_renderer;

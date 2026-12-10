@@ -26,8 +26,10 @@
 namespace {
 
 const char* const kWorkingColorSpaceParam = "working_color_space";
+const char* const kScanGamutParam = "scan_gamut";
 const char* const kFilmStockParam = "film_stock";
 const char* const kPrintStockParam = "print_stock";
+const char* const kResolvedPrintStockParam = "resolved_print_stock";
 const char* const kAutoExposureParam = "auto_exposure";
 const char* const kExposureParam = "exposure_compensation_ev";
 const char* const kPrintExposureParam = "print_exposure";
@@ -98,9 +100,11 @@ public:
         source_ = fetchClip(kOfxImageEffectSimpleSourceClipName);
         output_ = fetchClip(kOfxImageEffectOutputClipName);
         working_color_space_ = fetchChoiceParam(kWorkingColorSpaceParam);
+        scan_gamut_ = fetchChoiceParam(kScanGamutParam);
         output_precision_ = fetchChoiceParam("output_precision");
         film_stock_ = fetchChoiceParam(kFilmStockParam);
         print_stock_ = fetchChoiceParam(kPrintStockParam);
+        resolved_print_stock_ = fetchStringParam(kResolvedPrintStockParam);
         auto_exposure_ = fetchBooleanParam(kAutoExposureParam);
         exposure_ = fetchDoubleParam(kExposureParam);
         print_exposure_ = fetchDoubleParam(kPrintExposureParam);
@@ -127,9 +131,15 @@ public:
         output_precision_->setOption(1, zh ? u8"浮点 32 位（调色）" : "Float32 (Grading)");
         working_color_space_->setOption(0, zh ? u8"Rec.2020（线性）" : "Rec.2020 (Linear)");
         working_color_space_->setOption(1, zh ? u8"Rec.709／sRGB（线性，传统）" : "Rec.709 / sRGB (Linear, legacy)");
+        for (int i = 0; i < 2; ++i)
+            scan_gamut_->setOption(i, spektralab::ofx::ui::scan_gamut_label(i, zh));
         print_stock_->setOption(int(spektralab::ofx::kPrintStockOptionCount),
                                 spektralab::ofx::ui::matching_print_label(zh));
         fetchStringParam("color_wiring_guide")->setValue(spektralab::ofx::ui::guide(zh));
+        int film = 0, paper = 0;
+        film_stock_->getValue(film);
+        print_stock_->getValue(paper);
+        refresh_print_label(film, paper);
     }
 
     void render(const OFX::RenderArguments& args) override {
@@ -232,6 +242,13 @@ public:
     }
 
     void changedParam(const OFX::InstanceChangedArgs& args, const std::string& name) override {
+        if (name == kFilmStockParam || name == kPrintStockParam) {
+            int film = 0, paper = 0;
+            film_stock_->getValueAtTime(args.time, film);
+            print_stock_->getValueAtTime(args.time, paper);
+            refresh_print_label(film, paper);
+            return;
+        }
         if (args.reason != OFX::eChangeUserEdit) return;
         if (name == "check_color_wiring") {
             try {
@@ -294,6 +311,13 @@ public:
     }
 
 private:
+    void refresh_print_label(int film, int paper) {
+        const char* label = spektralab::ofx::print_stock_for_choice(film, paper).label;
+        std::string current;
+        resolved_print_stock_->getValue(current);
+        if (current != label) resolved_print_stock_->setValue(label);
+    }
+
     spektralab::ofx::RenderSettings read_settings(double time) {
         spektralab::ofx::RenderSettings settings;
         int working_space_index = 0;
@@ -306,12 +330,16 @@ private:
             OFX::throwSuiteStatusException(kOfxStatErrValue);
         }
         settings.working_color_space = working_space_index == 0 ? "ITU-R BT.2020" : "sRGB";
+        int scan_gamut = 0;
+        scan_gamut_->getValueAtTime(time, scan_gamut);
+        if (scan_gamut < 0 || scan_gamut > 1) OFX::throwSuiteStatusException(kOfxStatErrValue);
+        settings.desktop_srgb_scan = scan_gamut == 1;
         int precision = 0; output_precision_->getValueAtTime(time, precision);
         if (precision < 0 || precision > 1) OFX::throwSuiteStatusException(kOfxStatErrValue);
         settings.float_output = precision == 1;
         settings.film_stock = stock_value(spektralab::ofx::kFilmStockOptions,
                                           spektralab::ofx::kFilmStockOptionCount, film_index);
-        settings.print_stock = spektralab::ofx::print_stock_for_choice(film_index, print_index);
+        settings.print_stock = spektralab::ofx::print_stock_for_choice(film_index, print_index).value;
         settings.auto_exposure = auto_exposure_->getValueAtTime(time);
         settings.exposure_compensation_ev = exposure_->getValueAtTime(time);
         settings.print_exposure = print_exposure_->getValueAtTime(time);
@@ -332,9 +360,11 @@ private:
     OFX::Clip* source_ = nullptr;
     OFX::Clip* output_ = nullptr;
     OFX::ChoiceParam* working_color_space_ = nullptr;
+    OFX::ChoiceParam* scan_gamut_ = nullptr;
     OFX::ChoiceParam* output_precision_ = nullptr;
     OFX::ChoiceParam* film_stock_ = nullptr;
     OFX::ChoiceParam* print_stock_ = nullptr;
+    OFX::StringParam* resolved_print_stock_ = nullptr;
     OFX::BooleanParam* auto_exposure_ = nullptr;
     OFX::DoubleParam* exposure_ = nullptr;
     OFX::DoubleParam* print_exposure_ = nullptr;
@@ -395,6 +425,11 @@ void SpektraLabPluginFactory::describeInContext(OFX::ImageEffectDescriptor& desc
     working_space->appendOption("sRGB", "Rec.709 / sRGB (Linear, legacy)");
     working_space->setDefault(0);
     working_space->setEvaluateOnChange(true);
+    auto* scan = desc.defineChoiceParam(kScanGamutParam);
+    scan->appendOption("follow_working", spektralab::ofx::ui::scan_gamut_label(0, zh));
+    scan->appendOption("desktop_srgb", spektralab::ofx::ui::scan_gamut_label(1, zh));
+    scan->setDefault(0);
+    scan->setEvaluateOnChange(true);
     auto* precision = desc.defineChoiceParam("output_precision");
     precision->setLabel("Output Precision");
     precision->setHint("Float32 keeps negative and superwhite RGB and avoids 16-bit quantisation. The measured film/paper response and output compression stay unchanged. Existing projects default to Legacy 16-bit.");
@@ -425,6 +460,13 @@ void SpektraLabPluginFactory::describeInContext(OFX::ImageEffectDescriptor& desc
                            spektralab::ofx::kFilmStockOptions[i].label);
     }
     film->setDefault(6);  // Kodak Portra 400
+    auto* actual_print = desc.defineStringParam(kResolvedPrintStockParam);
+    actual_print->setParent(*shoot);
+    actual_print->setStringType(OFX::eStringTypeLabel);
+    actual_print->setDefault(spektralab::ofx::kPrintStockOptions[5].label);
+    actual_print->setAnimates(false);
+    actual_print->setIsPersistant(false);
+    actual_print->setEvaluateOnChange(false);
 
     OFX::BooleanParamDescriptor* auto_exposure = desc.defineBooleanParam(kAutoExposureParam);
     auto_exposure->setLabel("Auto Exposure");
@@ -511,6 +553,8 @@ void SpektraLabPluginFactory::describeInContext(OFX::ImageEffectDescriptor& desc
     precision->getPropertySet().propSetString(kOfxParamPropChoiceOption, zh ? u8"浮点 32 位（调色）" : "Float32 (Grading)", 1);
     working_space->getPropertySet().propSetString(kOfxParamPropChoiceOption, zh ? u8"Rec.2020（线性）" : "Rec.2020 (Linear)", 0);
     working_space->getPropertySet().propSetString(kOfxParamPropChoiceOption, zh ? u8"Rec.709／sRGB（线性，传统）" : "Rec.709 / sRGB (Linear, legacy)", 1);
+    for (int i = 0; i < 2; ++i)
+        scan->getPropertySet().propSetString(kOfxParamPropChoiceOption, spektralab::ofx::ui::scan_gamut_label(i, zh), i);
 }
 
 OFX::ImageEffect* SpektraLabPluginFactory::createInstance(OfxImageEffectHandle handle,
@@ -522,7 +566,7 @@ OFX::ImageEffect* SpektraLabPluginFactory::createInstance(OfxImageEffectHandle h
 
 namespace OFX { namespace Plugin {
 void getPluginIDs(OFX::PluginFactoryArray& ids) {
-    static SpektraLabPluginFactory factory("com.spektralab.ofx.film", 0, 21);
+    static SpektraLabPluginFactory factory("com.spektralab.ofx.film", 0, 22);
     ids.push_back(&factory);
 }
 }}  // namespace OFX::Plugin

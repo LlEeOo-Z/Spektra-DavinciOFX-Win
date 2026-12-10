@@ -1254,3 +1254,20 @@ one, and centre-row samples every 64 pixels. Bounds outside 0..1 have grading me
 normalised RGB; density/log-exposure/XYZ units must be interpreted independently. The diagnostic
 probe's three compression variants are code-constructed `Params`, not new product defaults or
 parameter-schema fields.
+
+## 22. Independent scan target (OFX 0.22)
+
+The optional string `scan_color_space` (`io.scan_color_space`) selects the linear
+RGB primaries for the scan's XYZ conversion and CAM16 gamut mapping. An empty
+string, the default, follows `output_color_space` and schedules no additional
+conversion. A separate scan space is converted back to the linear output
+primaries after scan finishing and EDR, before the existing output transfer
+function and result packing. The input space and measured profiles are
+independent of this field. The density-only Digital Intermediate path bypasses
+scan colour processing.
+
+The field belongs to the print layer. Changing it rebuilds the scan setup and
+retains a cached negative. The OFX `scan_gamut` Choice uses index 0 for the empty
+value and index 1 for `sRGB`. The latter applies the Rec.709/sRGB gamut during
+scanning while the plug-in continues to receive and return the selected Linear
+working space.

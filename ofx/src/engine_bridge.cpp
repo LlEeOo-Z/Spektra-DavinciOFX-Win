@@ -53,12 +53,15 @@ const StockOption kPrintStockOptions[] = {
 };
 const size_t kPrintStockOptionCount = sizeof(kPrintStockOptions) / sizeof(kPrintStockOptions[0]);
 
-const char* print_stock_for_choice(int film_index, int print_index) {
+const StockOption& print_stock_for_choice(int film_index, int print_index) {
     if (print_index >= 0 && size_t(print_index) < kPrintStockOptionCount)
-        return kPrintStockOptions[print_index].value;
+        return kPrintStockOptions[print_index];
     if (size_t(print_index) == kPrintStockOptionCount &&
-        film_index >= 0 && size_t(film_index) < kFilmStockOptionCount)
-        return kFilmStockOptions[film_index].target_print;
+        film_index >= 0 && size_t(film_index) < kFilmStockOptionCount) {
+        const char* target = kFilmStockOptions[film_index].target_print;
+        for (const auto& paper : kPrintStockOptions)
+            if (std::strcmp(paper.value, target) == 0) return paper;
+    }
     throw std::runtime_error("SpektraLab print stock choice is out of range");
 }
 
@@ -209,6 +212,7 @@ void validate_settings(const RenderSettings& settings) {
 bool settings_equal(const RenderSettings& a, const RenderSettings& b) {
     return a.film_stock == b.film_stock && a.print_stock == b.print_stock &&
            a.working_color_space == b.working_color_space &&
+           a.desktop_srgb_scan == b.desktop_srgb_scan &&
            a.exposure_compensation_ev == b.exposure_compensation_ev &&
            a.print_exposure == b.print_exposure && a.auto_exposure == b.auto_exposure &&
            a.halation_active == b.halation_active &&
@@ -238,6 +242,7 @@ std::string full_params_json(const RenderSettings& settings) {
            "  \"input_color_space\": " + json_string(settings.working_color_space) + ",\n" +
            "  \"input_cctf_decoding\": false,\n" +
            "  \"output_color_space\": " + json_string(settings.working_color_space) + ",\n" +
+           "  \"scan_color_space\": " + json_string(settings.desktop_srgb_scan ? "sRGB" : "") + ",\n" +
            "  \"output_cctf_encoding\": false,\n" +
            "  \"grain_active\": false,\n" +
            "  \"grain_sublayers_active\": false,\n" +
@@ -261,6 +266,8 @@ std::string settings_delta_json(const RenderSettings& before, const RenderSettin
         add("input_color_space", json_string(after.working_color_space));
         add("output_color_space", json_string(after.working_color_space));
     }
+    if (before.desktop_srgb_scan != after.desktop_srgb_scan)
+        add("scan_color_space", json_string(after.desktop_srgb_scan ? "sRGB" : ""));
     if (effective_ev(before) != effective_ev(after)) {
         add("exposure_compensation_ev", json_number(effective_ev(after)));
     }

@@ -13,6 +13,7 @@ Camera EV 仍是独立调整；关闭 Use Locked Exposure 后恢复 Auto Exposur
 
 ## 印相色彩
 
+- 从 0.22 起，胶片型号下方显示**实际印相材料**。切换胶片或相纸时，这一行显示真实使用的相纸或正片。
 - **相纸／正片型号**可选具体材料，或从 0.17 起选择**匹配胶片的印相材料**。
   匹配模式使用胶片配置中指定的材料。例如 Vision3 使用 Kodak 2383，
   Fujifilm Pro 400H 使用 Crystal Archive Type II。具体配对及色卡对照见
@@ -78,6 +79,11 @@ ACES 输入变换 → ACEScct / AP1
 
 Legacy 工作空间要求两端 **Rec.709 原色 / Linear**；选项中的 sRGB 指原色兼容，不代表 sRGB gamma。
 不能把 sRGB 编码像素直接送入。负值或高于 1 的线性值本身不是接线错误。
+
+**扫描目标色域**从 0.22 起单独设置。默认「跟随工作空间」沿用原先的扫描方式。
+选择「匹配桌面版 sRGB」时，扫描和 CAM16 使用 sRGB 色域，再把线性结果转换回所选工作空间。
+例如保留 Rec.2020 Linear 工作空间时，前后 CST 仍按 Rec.2020 Linear 接线。
+桌面版成片的整体观感也取决于印相材料和最终显示变换。[原版对照与复跑](OFX-FILM-SWITCH.zh-CN.md)
 
 面板内 **Check Input / CST Guide** 只检查 float RGBA、非空画面和 81 点有限值抽样，
 并提示当前线性合同。它不能读取 CST 节点设置，也不能从像素识别真实 gamma/gamut；

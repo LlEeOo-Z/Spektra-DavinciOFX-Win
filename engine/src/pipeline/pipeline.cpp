@@ -185,6 +185,12 @@ bool Pipeline::build(const Params& params, std::string& error) {
     // definition is what keeps the two answers from drifting.
     input_cctf_mode_ = cctf_mode_for(params_.io.input_color_space);
     output_cctf_mode_ = cctf_mode_for(params_.io.output_color_space);
+    const auto& output_space = params_.io.output_color_space;
+    const auto& scan_space = params_.io.scan_color_space.empty() ? output_space : params_.io.scan_color_space;
+    if (!colour_->has_colourspace(scan_space)) {
+        error = "scan colour space '" + scan_space + "' is not baked into this build";
+        return false;
+    }
 
     // --- the spectral upsampling LUT -------------------------------------
     if (!film_sensitivity(*colour_, *blob_, film, params_.camera, film_sensitivity_, error)) return false;
@@ -352,12 +358,22 @@ bool Pipeline::build(const Params& params, std::string& error) {
         double illum_xy[2];
         Colour::XYZ_to_xy(illum_xyz, illum_xy);
         Mat3 m;
-        if (!colour_->matrix_XYZ_to_RGB(params_.io.output_color_space, illum_xy, "CAT02", m, error))
+        if (!colour_->matrix_XYZ_to_RGB(scan_space, illum_xy, "CAT02", m, error))
             return false;
         double row[9];
         transposed(m, row);   // spk_matmul3's convention
         baked_.xyz_to_rgb = gpu_->upload_persistent_f32(row, 9, error);
         if (!baked_.xyz_to_rgb) return false;
+    }
+
+    baked_.scan_to_output = {};
+    if (!di_active_ && scan_space != output_space) {
+        Mat3 m;
+        if (!colour_->matrix_RGB_to_RGB(scan_space, output_space, "CAT02", m, error)) return false;
+        double row[9];
+        transposed(m, row);   // spk_matmul3's convention
+        baked_.scan_to_output = gpu_->upload_persistent_f32(row, 9, error);
+        if (!baked_.scan_to_output) return false;
     }
 
     // --- the output transfer function's near-identity matrix ---------------
@@ -382,7 +398,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
             return false;
         }
         Mat3 m;
-        if (!colour_->matrix_RGB_to_XYZ(params_.io.output_color_space, nullptr, "CAT02", m, error))
+        if (!colour_->matrix_RGB_to_XYZ(scan_space, nullptr, "CAT02", m, error))
             return false;
         const double span = edr.domain_log2_y[1] - edr.domain_log2_y[0];
         const double p[8] = {
@@ -406,7 +422,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
             return false;
         }
         const Cam16Setup* cached = nullptr;
-        if (!cache_->cam16(*colour_, params_.io.output_color_space, cached, error)) return false;
+        if (!cache_->cam16(*colour_, scan_space, cached, error)) return false;
         cam16_ = *cached;
         double m2x[9], m2r[9];
         row_major(cam16_.m_to_xyz, m2x);   // spk_cam16ucs_compress's convention
@@ -473,6 +489,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
     node_count_ += params_.scanner.lens_blur > 0.0 ? 1 : 0;              // scanner_blur
     node_count_ += (params_.scanner.unsharp_mask[0] > 0.0 &&
                     params_.scanner.unsharp_mask[1] > 0.0) ? 1 : 0;      // unsharp
+    node_count_ += baked_.scan_to_output ? 1 : 0;
     node_count_ += 1;                                                    // cctf
     }
 
@@ -2179,6 +2196,10 @@ bool Pipeline::print_output(const Chain& in, Chain& out, std::string& error) {
     // reduce its requested tail separation, and immediately before encoding.
     Image cur = in.cur, next;
     SPK_NODE(node_edr(cur, next, error)); cur = next;
+    if (baked_.scan_to_output) {
+        Timer timer(this, "scanning.scan_to_output");
+        SPK_NODE(matmul3(cur, baked_.scan_to_output, next, error)); cur = next;
+    }
     out = in;
     // `cctf` writes into the destination, exactly as it did when it was the
     // segment's last call -- the destination is the caller's `out.cur`, not a

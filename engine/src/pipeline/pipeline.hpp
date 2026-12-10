@@ -792,6 +792,7 @@ private:
 
         gpu::BufferRef tc_b_matrix;
         gpu::BufferRef xyz_to_rgb;
+        gpu::BufferRef scan_to_output;
         gpu::BufferRef output_matrix;
         gpu::BufferRef edr_params;
         gpu::BufferRef edr_lut;

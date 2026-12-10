@@ -339,6 +339,10 @@ NATIVE_ONLY = {
         "path": "film_render.halation.headroom_ev", "type": "float", "layer": "shoot",
         "default": 4.0, "live": False, "range": [0.0, 8.0],
     },
+    "scan_color_space": {
+        "path": "io.scan_color_space", "type": "str", "layer": "print",
+        "default": "", "live": False, "range": None,
+    },
 }
 
 

@@ -44,11 +44,13 @@ struct Text { const char* id; const char* en; const char* zh; const char* hint_e
 inline const Text* texts(size_t& count) {
     static const Text rows[] = {
         {"working_color_space", "Working Color Space", u8"工作色彩空间", "This sets the primaries of the Linear input and output. Decode the actual source gamma in the upstream CST, including encoded Rec.709 or sRGB.", u8"指定线性输入和输出的色域。请在前置 CST 按素材实际伽马解码，包括已编码的 Rec.709 或 sRGB。"},
+        {"scan_gamut", "Scan Target Gamut", u8"扫描目标色域", "Choose the gamut for the print scan and CAM16 mapping. The plug-in still receives and returns the selected linear working space.", u8"指定印相扫描和 CAM16 压缩的目标色域。插件仍按所选工作空间接收和输出线性像素。"},
         {"output_precision", "Output Precision", u8"输出精度", "Float32 preserves negative/superwhite values and fine differences. Film, paper and CAM16 compression stay unchanged. Legacy 16-bit preserves existing projects.", u8"浮点 32 位保留负值、超白及细微差异；胶片、相纸和 CAM16 压缩保持原有设置。传统 16 位兼容已有工程。"},
         {"color_wiring_guide", "CST / Color Management Guide", u8"CST／色彩管理接线说明", "Read before connecting transforms.", u8"连接色彩变换前请阅读。"},
         {"check_color_wiring", "Check Input / CST Guide", u8"检查输入／CST 接线", "Checks format and 81 finite samples; cannot detect the actual CST or gamma from pixels.", u8"检查输入格式与 81 个采样点的有限值；无法从像素判定真实色域、伽马或 CST 设置。"},
         {"shoot_group", "Shoot / Negative", u8"拍摄／负片", "Changes here require a new negative.", u8"此组修改需要重新生成负片。"},
         {"film_stock", "Film Stock", u8"胶片型号", "Measured negative profile; changing it re-renders the negative.", u8"测量型负片配置；切换后重新生成负片。"},
+        {"resolved_print_stock", "Actual Print Material", u8"实际印相材料", "The paper or print film currently used by this effect. Change it under Print.", u8"当前实际使用的相纸或印相正片。可在「印相」组中选择。"},
         {"auto_exposure", "Auto Exposure", u8"逐帧自动曝光", "Meters every frame. Disable for manual exposure; Camera EV still applies. Locked exposure overrides this setting.", u8"每帧重新测光。关闭后使用手动曝光，相机 EV 仍有效；曝光锁定开启时优先使用锁定值。"},
         {"meter_and_lock", "Meter Current Frame and Lock", u8"以当前帧测光并锁定", "Stop on a representative frame. Stores metered EV; Camera EV remains an additive trim. Re-meter after changing input/CST. Use separate effects for separate shots.", u8"停在代表性画面后点击。保存测光 EV，相机 EV 可继续微调。输入或 CST 改变后请重新测光；不同镜头使用独立效果实例。"},
         {"exposure_locked", "Use Locked Exposure", u8"使用锁定曝光", "Uses stored EV plus Camera EV instead of per-frame metering. Saved in the project and supports Undo.", u8"使用锁定 EV 加相机 EV，替代逐帧测光。随工程保存，支持撤销。"},
@@ -68,6 +70,10 @@ inline const Text* texts(size_t& count) {
 }
 inline const char* matching_print_label(bool zh) {
     return zh ? u8"匹配胶片的印相材料" : "Match Film Profile";
+}
+inline const char* scan_gamut_label(int choice, bool zh) {
+    if (choice == 0) return zh ? u8"跟随工作空间" : "Follow Working Space";
+    return zh ? u8"匹配桌面版 sRGB" : "Match Desktop sRGB";
 }
 inline const char* guide(bool zh) {
     return zh ? u8"手动 DaVinci YRGB：在前置 CST 指定素材实际色域与伽马，输出 Rec.2020／Linear，再接 SpektraLab。后置 CST 从 Rec.2020／Linear 转到交付空间。\nRCM／ACES：从节点实际工作空间转到所选线性空间，出插件后转回节点工作空间，再由项目执行输出变换。\n传统模式前后使用 Rec.709 色域与 Linear 伽马。相机 Log、已编码的 Rec.709 和 sRGB 都需要先解码。格式检查只验证浮点数据。\n浮点输出保留印相后超出 0～1 的值，CAM16 色域与亮度压缩仍生效。" :

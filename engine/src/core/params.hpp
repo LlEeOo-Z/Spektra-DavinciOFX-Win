@@ -421,6 +421,8 @@ struct IOParams {
     /// the frontend reads it rather than assuming it.
     std::string output_color_space = "ProPhoto RGB";
     bool output_cctf_encoding = true;
+    // Empty uses output_color_space for both scanning and delivery.
+    std::string scan_color_space;
     GamutCompressSpec input_gamut_compress = GamutCompressSpec::input_default();
     GamutCompressSpec output_gamut_compress = GamutCompressSpec::output_default();
     bool crop = false;

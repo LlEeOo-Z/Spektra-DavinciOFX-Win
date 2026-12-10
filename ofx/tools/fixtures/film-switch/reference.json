@@ -1,0 +1,2418 @@
+{
+  "desktop": {
+    "source_release": "https://github.com/JamesQiu2005/SpektraLab/releases/tag/spektralab-windows-v2.0.0-alpha.3",
+    "version": "2.0.0-alpha.3",
+    "source_commit": "44d05315268a1392f322b9503021b285cacd74ff",
+    "portable_zip_sha256": "d816b042b0e1ce68c0fb9790c85186abf12024dc197c66428c51a96c96e76765",
+    "host_sha256": "bc81acc3d1e0e9a96839baa3d16c470486a833db603d624f82cd96103f3f987a",
+    "host_version": "0.1.0+windows-alpha.3",
+    "method": "export_frame",
+    "output": "sRGB TIFF 16-bit",
+    "input": {
+      "size": [
+        480,
+        320
+      ],
+      "sha256": {
+        "chart_srgb.tif": "a9e2bc6e04deae003c782a6064b7bb557057016acc4bca4db2b4953126043b6b",
+        "chart_rec2020_linear.exr": "67c85ad7f26108ea7f7718e255dbb3d0524eb7f3ceb32697822ed12fc2824f46",
+        "chart_rec709_linear.exr": "9a279ab38c552ae77c830580ba3c82cc06be7c34e4bd308a1850259f0e2323da"
+      }
+    }
+  },
+  "criteria": {
+    "minimum_ratio": 0.75,
+    "minimum_cosine": 0.8,
+    "weak_delta_threshold": 1.0,
+    "weak_delta_max_error": 0.75,
+    "patches": [
+      "gray_-6",
+      "gray_-2",
+      "gray_0",
+      "white",
+      "light_skin",
+      "dark_skin",
+      "foliage",
+      "saturated_red",
+      "saturated_green",
+      "saturated_blue",
+      "warm_highlight"
+    ]
+  },
+  "outputs": {
+    "chart-fixed-A": {
+      "sha256": "1c1ef5f80fd21c23f3660b77a94e82ab95a2fff8bfc7ac4a2e29848aca326931",
+      "params": {
+        "antihalation_removed": false,
+        "auto_exposure": false,
+        "auto_exposure_method": "center_weighted",
+        "c_filter_neutral": 0,
+        "camera_filter": "",
+        "contrast_mask_active": false,
+        "contrast_mask_core": 1,
+        "contrast_mask_highlights": 0,
+        "contrast_mask_scale": 0.03,
+        "contrast_mask_scheme": "gaussian",
+        "contrast_mask_shadows": 0,
+        "date_imprint_active": false,
+        "date_imprint_corner": "br",
+        "date_imprint_data_text": "",
+        "date_imprint_ev": 3.5,
+        "date_imprint_inset_x": 3,
+        "date_imprint_inset_y": 2.4,
+        "date_imprint_placement": "frame",
+        "date_imprint_size": 1,
+        "date_imprint_style": "lcd",
+        "date_imprint_text": "",
+        "date_imprint_text_b": "",
+        "density_curve_gamma": 1,
+        "digital_intermediate": false,
+        "digital_intermediate_blue_compensation": false,
+        "dir_couplers_active": true,
+        "dir_couplers_amount": 1,
+        "enlarger_illuminant": "TH-KG3",
+        "exposure_baseline_ev": 0,
+        "exposure_compensation_ev": 0,
+        "extended_dynamic_range": false,
+        "film_format_mm": 35,
+        "film_stock": "fujifilm_pro_400h",
+        "filter_shift_scale": 1,
+        "geometry_crop_h": 1,
+        "geometry_crop_w": 1,
+        "geometry_crop_x": 0,
+        "geometry_crop_y": 0,
+        "geometry_flip_h": false,
+        "geometry_flip_v": false,
+        "geometry_quarter_turns": 0,
+        "geometry_rotation_deg": 0,
+        "glare_active": false,
+        "glare_amount": 1,
+        "grain_active": false,
+        "grain_amount": 1,
+        "grain_sublayers_active": true,
+        "halation_active": false,
+        "halation_amount": 1,
+        "halation_boost_ev": 0,
+        "halation_headroom_ev": 4,
+        "halation_scatter_amount": 1,
+        "input_cctf_decoding": false,
+        "input_color_space": "ProPhoto RGB",
+        "lens_blur_um": 0,
+        "m_filter_neutral": 33.5382820851517,
+        "m_filter_shift": 0,
+        "output_cctf_encoding": true,
+        "output_color_space": "ProPhoto RGB",
+        "overscan_active": false,
+        "overscan_camera_seed": 1,
+        "overscan_carrier": "none",
+        "overscan_edge_text": "",
+        "overscan_f_number": 0,
+        "overscan_fog": 1,
+        "overscan_format": "135",
+        "overscan_frame_number": 0,
+        "overscan_frame_seed": 1,
+        "overscan_gate": "auto",
+        "overscan_holes": "white",
+        "overscan_leaks": 0,
+        "overscan_mode": "strip",
+        "overscan_pair": false,
+        "preflash_exposure": 0,
+        "preview_long_edge": 1600,
+        "print_exposure": 1,
+        "print_stock": "kodak_portra_endura",
+        "scan_film": false,
+        "scanner_black_correction": false,
+        "scanner_lens_blur": 0,
+        "scanner_white_correction": false,
+        "scene_latitude_active": false,
+        "scene_latitude_b_active": false,
+        "scene_latitude_b_highlight_knee": 2,
+        "scene_latitude_b_highlight_room": 0,
+        "scene_latitude_b_shadow_knee": -2,
+        "scene_latitude_b_shadow_room": 0,
+        "scene_latitude_highlight_knee": 2,
+        "scene_latitude_highlight_room": 0,
+        "scene_latitude_max_lift": 4,
+        "scene_latitude_norm": "power",
+        "scene_latitude_rolloff": 2,
+        "scene_latitude_shadow_knee": -2,
+        "scene_latitude_shadow_room": 0,
+        "scene_latitude_split": 0,
+        "strip_budget_bytes": 0,
+        "strip_rows": 0,
+        "striped": false,
+        "y_filter_neutral": 24.634719861246765,
+        "y_filter_shift": 0
+      },
+      "export_color_space": "sRGB"
+    },
+    "chart-fixed-B": {
+      "sha256": "6696646c387633b617a91a1512ce83e15c12f8c960f6e2ff3b78c7ab88d4e704",
+      "params": {
+        "antihalation_removed": false,
+        "auto_exposure": false,
+        "auto_exposure_method": "center_weighted",
+        "c_filter_neutral": 0,
+        "camera_filter": "",
+        "contrast_mask_active": false,
+        "contrast_mask_core": 1,
+        "contrast_mask_highlights": 0,
+        "contrast_mask_scale": 0.03,
+        "contrast_mask_scheme": "gaussian",
+        "contrast_mask_shadows": 0,
+        "date_imprint_active": false,
+        "date_imprint_corner": "br",
+        "date_imprint_data_text": "",
+        "date_imprint_ev": 3.5,
+        "date_imprint_inset_x": 3,
+        "date_imprint_inset_y": 2.4,
+        "date_imprint_placement": "frame",
+        "date_imprint_size": 1,
+        "date_imprint_style": "lcd",
+        "date_imprint_text": "",
+        "date_imprint_text_b": "",
+        "density_curve_gamma": 1,
+        "digital_intermediate": false,
+        "digital_intermediate_blue_compensation": false,
+        "dir_couplers_active": true,
+        "dir_couplers_amount": 1,
+        "enlarger_illuminant": "TH-KG3",
+        "exposure_baseline_ev": 0,
+        "exposure_compensation_ev": 0,
+        "extended_dynamic_range": false,
+        "film_format_mm": 35,
+        "film_stock": "kodak_vision3_500t",
+        "filter_shift_scale": 1,
+        "geometry_crop_h": 1,
+        "geometry_crop_w": 1,
+        "geometry_crop_x": 0,
+        "geometry_crop_y": 0,
+        "geometry_flip_h": false,
+        "geometry_flip_v": false,
+        "geometry_quarter_turns": 0,
+        "geometry_rotation_deg": 0,
+        "glare_active": false,
+        "glare_amount": 1,
+        "grain_active": false,
+        "grain_amount": 1,
+        "grain_sublayers_active": true,
+        "halation_active": false,
+        "halation_amount": 1,
+        "halation_boost_ev": 0,
+        "halation_headroom_ev": 4,
+        "halation_scatter_amount": 1,
+        "input_cctf_decoding": false,
+        "input_color_space": "ProPhoto RGB",
+        "lens_blur_um": 0,
+        "m_filter_neutral": 29.29767022986046,
+        "m_filter_shift": 0,
+        "output_cctf_encoding": true,
+        "output_color_space": "ProPhoto RGB",
+        "overscan_active": false,
+        "overscan_camera_seed": 1,
+        "overscan_carrier": "none",
+        "overscan_edge_text": "",
+        "overscan_f_number": 0,
+        "overscan_fog": 1,
+        "overscan_format": "135",
+        "overscan_frame_number": 0,
+        "overscan_frame_seed": 1,
+        "overscan_gate": "auto",
+        "overscan_holes": "white",
+        "overscan_leaks": 0,
+        "overscan_mode": "strip",
+        "overscan_pair": false,
+        "preflash_exposure": 0,
+        "preview_long_edge": 1600,
+        "print_exposure": 1,
+        "print_stock": "kodak_portra_endura",
+        "scan_film": false,
+        "scanner_black_correction": false,
+        "scanner_lens_blur": 0,
+        "scanner_white_correction": false,
+        "scene_latitude_active": false,
+        "scene_latitude_b_active": false,
+        "scene_latitude_b_highlight_knee": 2,
+        "scene_latitude_b_highlight_room": 0,
+        "scene_latitude_b_shadow_knee": -2,
+        "scene_latitude_b_shadow_room": 0,
+        "scene_latitude_highlight_knee": 2,
+        "scene_latitude_highlight_room": 0,
+        "scene_latitude_max_lift": 4,
+        "scene_latitude_norm": "power",
+        "scene_latitude_rolloff": 2,
+        "scene_latitude_shadow_knee": -2,
+        "scene_latitude_shadow_room": 0,
+        "scene_latitude_split": 0,
+        "strip_budget_bytes": 0,
+        "strip_rows": 0,
+        "striped": false,
+        "y_filter_neutral": 35.395462500720996,
+        "y_filter_shift": 0
+      },
+      "export_color_space": "sRGB"
+    },
+    "chart-matched-A": {
+      "sha256": "47407dff5ed1e776598989602ce5f71bc753c2a49f1665c7578be8a5306dd4a5",
+      "params": {
+        "antihalation_removed": false,
+        "auto_exposure": false,
+        "auto_exposure_method": "center_weighted",
+        "c_filter_neutral": 0,
+        "camera_filter": "",
+        "contrast_mask_active": false,
+        "contrast_mask_core": 1,
+        "contrast_mask_highlights": 0,
+        "contrast_mask_scale": 0.03,
+        "contrast_mask_scheme": "gaussian",
+        "contrast_mask_shadows": 0,
+        "date_imprint_active": false,
+        "date_imprint_corner": "br",
+        "date_imprint_data_text": "",
+        "date_imprint_ev": 3.5,
+        "date_imprint_inset_x": 3,
+        "date_imprint_inset_y": 2.4,
+        "date_imprint_placement": "frame",
+        "date_imprint_size": 1,
+        "date_imprint_style": "lcd",
+        "date_imprint_text": "",
+        "date_imprint_text_b": "",
+        "density_curve_gamma": 1,
+        "digital_intermediate": false,
+        "digital_intermediate_blue_compensation": false,
+        "dir_couplers_active": true,
+        "dir_couplers_amount": 1,
+        "enlarger_illuminant": "TH-KG3",
+        "exposure_baseline_ev": 0,
+        "exposure_compensation_ev": 0,
+        "extended_dynamic_range": false,
+        "film_format_mm": 35,
+        "film_stock": "fujifilm_pro_400h",
+        "filter_shift_scale": 1,
+        "geometry_crop_h": 1,
+        "geometry_crop_w": 1,
+        "geometry_crop_x": 0,
+        "geometry_crop_y": 0,
+        "geometry_flip_h": false,
+        "geometry_flip_v": false,
+        "geometry_quarter_turns": 0,
+        "geometry_rotation_deg": 0,
+        "glare_active": false,
+        "glare_amount": 1,
+        "grain_active": false,
+        "grain_amount": 1,
+        "grain_sublayers_active": true,
+        "halation_active": false,
+        "halation_amount": 1,
+        "halation_boost_ev": 0,
+        "halation_headroom_ev": 4,
+        "halation_scatter_amount": 1,
+        "input_cctf_decoding": false,
+        "input_color_space": "ProPhoto RGB",
+        "lens_blur_um": 0,
+        "m_filter_neutral": 48.15365594794165,
+        "m_filter_shift": 0,
+        "output_cctf_encoding": true,
+        "output_color_space": "ProPhoto RGB",
+        "overscan_active": false,
+        "overscan_camera_seed": 1,
+        "overscan_carrier": "none",
+        "overscan_edge_text": "",
+        "overscan_f_number": 0,
+        "overscan_fog": 1,
+        "overscan_format": "135",
+        "overscan_frame_number": 0,
+        "overscan_frame_seed": 1,
+        "overscan_gate": "auto",
+        "overscan_holes": "white",
+        "overscan_leaks": 0,
+        "overscan_mode": "strip",
+        "overscan_pair": false,
+        "preflash_exposure": 0,
+        "preview_long_edge": 1600,
+        "print_exposure": 1,
+        "print_stock": "fujifilm_crystal_archive_typeii",
+        "scan_film": false,
+        "scanner_black_correction": false,
+        "scanner_lens_blur": 0,
+        "scanner_white_correction": false,
+        "scene_latitude_active": false,
+        "scene_latitude_b_active": false,
+        "scene_latitude_b_highlight_knee": 2,
+        "scene_latitude_b_highlight_room": 0,
+        "scene_latitude_b_shadow_knee": -2,
+        "scene_latitude_b_shadow_room": 0,
+        "scene_latitude_highlight_knee": 2,
+        "scene_latitude_highlight_room": 0,
+        "scene_latitude_max_lift": 4,
+        "scene_latitude_norm": "power",
+        "scene_latitude_rolloff": 2,
+        "scene_latitude_shadow_knee": -2,
+        "scene_latitude_shadow_room": 0,
+        "scene_latitude_split": 0,
+        "strip_budget_bytes": 0,
+        "strip_rows": 0,
+        "striped": false,
+        "y_filter_neutral": 50.73525280937112,
+        "y_filter_shift": 0
+      },
+      "export_color_space": "sRGB"
+    },
+    "chart-matched-B": {
+      "sha256": "07c8cf0ad4476768d5b45a39540c12896b663e45f3a4a56627ba985fb63f16a9",
+      "params": {
+        "antihalation_removed": false,
+        "auto_exposure": false,
+        "auto_exposure_method": "center_weighted",
+        "c_filter_neutral": 0,
+        "camera_filter": "",
+        "contrast_mask_active": false,
+        "contrast_mask_core": 1,
+        "contrast_mask_highlights": 0,
+        "contrast_mask_scale": 0.03,
+        "contrast_mask_scheme": "gaussian",
+        "contrast_mask_shadows": 0,
+        "date_imprint_active": false,
+        "date_imprint_corner": "br",
+        "date_imprint_data_text": "",
+        "date_imprint_ev": 3.5,
+        "date_imprint_inset_x": 3,
+        "date_imprint_inset_y": 2.4,
+        "date_imprint_placement": "frame",
+        "date_imprint_size": 1,
+        "date_imprint_style": "lcd",
+        "date_imprint_text": "",
+        "date_imprint_text_b": "",
+        "density_curve_gamma": 1,
+        "digital_intermediate": false,
+        "digital_intermediate_blue_compensation": false,
+        "dir_couplers_active": true,
+        "dir_couplers_amount": 1,
+        "enlarger_illuminant": "TH-KG3",
+        "exposure_baseline_ev": 0,
+        "exposure_compensation_ev": 0,
+        "extended_dynamic_range": false,
+        "film_format_mm": 35,
+        "film_stock": "kodak_vision3_500t",
+        "filter_shift_scale": 1,
+        "geometry_crop_h": 1,
+        "geometry_crop_w": 1,
+        "geometry_crop_x": 0,
+        "geometry_crop_y": 0,
+        "geometry_flip_h": false,
+        "geometry_flip_v": false,
+        "geometry_quarter_turns": 0,
+        "geometry_rotation_deg": 0,
+        "glare_active": false,
+        "glare_amount": 1,
+        "grain_active": false,
+        "grain_amount": 1,
+        "grain_sublayers_active": true,
+        "halation_active": false,
+        "halation_amount": 1,
+        "halation_boost_ev": 0,
+        "halation_headroom_ev": 4,
+        "halation_scatter_amount": 1,
+        "input_cctf_decoding": false,
+        "input_color_space": "ProPhoto RGB",
+        "lens_blur_um": 0,
+        "m_filter_neutral": 44.613539160437185,
+        "m_filter_shift": 0,
+        "output_cctf_encoding": true,
+        "output_color_space": "ProPhoto RGB",
+        "overscan_active": false,
+        "overscan_camera_seed": 1,
+        "overscan_carrier": "none",
+        "overscan_edge_text": "",
+        "overscan_f_number": 0,
+        "overscan_fog": 1,
+        "overscan_format": "135",
+        "overscan_frame_number": 0,
+        "overscan_frame_seed": 1,
+        "overscan_gate": "auto",
+        "overscan_holes": "white",
+        "overscan_leaks": 0,
+        "overscan_mode": "strip",
+        "overscan_pair": false,
+        "preflash_exposure": 0,
+        "preview_long_edge": 1600,
+        "print_exposure": 1,
+        "print_stock": "kodak_2383",
+        "scan_film": false,
+        "scanner_black_correction": false,
+        "scanner_lens_blur": 0,
+        "scanner_white_correction": false,
+        "scene_latitude_active": false,
+        "scene_latitude_b_active": false,
+        "scene_latitude_b_highlight_knee": 2,
+        "scene_latitude_b_highlight_room": 0,
+        "scene_latitude_b_shadow_knee": -2,
+        "scene_latitude_b_shadow_room": 0,
+        "scene_latitude_highlight_knee": 2,
+        "scene_latitude_highlight_room": 0,
+        "scene_latitude_max_lift": 4,
+        "scene_latitude_norm": "power",
+        "scene_latitude_rolloff": 2,
+        "scene_latitude_shadow_knee": -2,
+        "scene_latitude_shadow_room": 0,
+        "scene_latitude_split": 0,
+        "strip_budget_bytes": 0,
+        "strip_rows": 0,
+        "striped": false,
+        "y_filter_neutral": 56.764119641390934,
+        "y_filter_shift": 0
+      },
+      "export_color_space": "sRGB"
+    }
+  },
+  "pairs": {
+    "fixed": {
+      "linear": {
+        "median_delta_e76": 3.2055708833883076,
+        "p95_delta_e76": 6.469093232145897,
+        "patches": {
+          "gray_-6": {
+            "a_lab": [
+              3.7601363810963555,
+              0.06491346174791746,
+              -1.7896809504338806
+            ],
+            "b_lab": [
+              3.7964113587238337,
+              0.5432892322388971,
+              -1.9104730275700255
+            ],
+            "delta_lab": [
+              0.03627497762747822,
+              0.4783757704909797,
+              -0.12079207713614482
+            ],
+            "delta_e76": 0.4947221216941657,
+            "delta_chroma": 0.19536232291575173,
+            "delta_hue_degrees": null
+          },
+          "gray_-4": {
+            "a_lab": [
+              4.752303137907187,
+              -0.3612650798621303,
+              -1.0486159234189163
+            ],
+            "b_lab": [
+              5.325651960530529,
+              0.2299315583630529,
+              -1.1798851699718338
+            ],
+            "delta_lab": [
+              0.5733488226233412,
+              0.5911966382251832,
+              -0.1312692465529175
+            ],
+            "delta_e76": 0.8339508094263716,
+            "delta_chroma": 0.0929782477368859,
+            "delta_hue_degrees": null
+          },
+          "gray_-2": {
+            "a_lab": [
+              14.409290416756463,
+              -0.9518751889766586,
+              2.0052405837694742
+            ],
+            "b_lab": [
+              15.98859624314246,
+              0.7896620743303995,
+              0.4921262416800687
+            ],
+            "delta_lab": [
+              1.5793058263859976,
+              1.741537263307058,
+              -1.5131143420894055
+            ],
+            "delta_e76": 2.7958315301499215,
+            "delta_chroma": -1.289238058652404,
+            "delta_hue_degrees": null
+          },
+          "gray_-1": {
+            "a_lab": [
+              29.322344537191306,
+              -0.7648956793224471,
+              1.6854837128354783
+            ],
+            "b_lab": [
+              30.369216512180607,
+              0.7642832721357351,
+              0.4318155373374766
+            ],
+            "delta_lab": [
+              1.0468719749893012,
+              1.5291789514581822,
+              -1.2536681754980017
+            ],
+            "delta_e76": 2.23741214170685,
+            "delta_chroma": -0.9730896989397734,
+            "delta_hue_degrees": null
+          },
+          "gray_0": {
+            "a_lab": [
+              48.93960105750102,
+              0.04805779016137102,
+              0.019357573817124774
+            ],
+            "b_lab": [
+              48.829747955764134,
+              0.12581823423718497,
+              0.04920968821822136
+            ],
+            "delta_lab": [
+              -0.10985310173688845,
+              0.07776044407581395,
+              0.029852114401096586
+            ],
+            "delta_e76": 0.1378605794210191,
+            "delta_chroma": 0.08328939147585918,
+            "delta_hue_degrees": null
+          },
+          "gray_+1": {
+            "a_lab": [
+              67.4358629994898,
+              0.346303521626401,
+              -1.2896315169761863
+            ],
+            "b_lab": [
+              66.15644580357964,
+              -1.4509024398003945,
+              -0.0877695047128757
+            ],
+            "delta_lab": [
+              -1.2794171959101561,
+              -1.7972059614267955,
+              1.2018620122633106
+            ],
+            "delta_e76": 2.51223604096037,
+            "delta_chroma": 0.11823620700919157,
+            "delta_hue_degrees": null
+          },
+          "gray_+2": {
+            "a_lab": [
+              80.3627391323756,
+              0.4224051948316099,
+              -1.1710385243022703
+            ],
+            "b_lab": [
+              79.19646705311902,
+              -2.2568291029471665,
+              0.6882724613160196
+            ],
+            "delta_lab": [
+              -1.1662720792565722,
+              -2.6792342977787764,
+              1.85931098561829
+            ],
+            "delta_e76": 3.4634555470640067,
+            "delta_chroma": 1.1145558486418412,
+            "delta_hue_degrees": null
+          },
+          "white": {
+            "a_lab": [
+              83.35877539368569,
+              0.30419854613544794,
+              -0.8000328538736667
+            ],
+            "b_lab": [
+              82.56829309215553,
+              -2.31930694024185,
+              1.011349308395726
+            ],
+            "delta_lab": [
+              -0.7904823015301616,
+              -2.6235054863772977,
+              1.8113821622693926
+            ],
+            "delta_e76": 3.284623059632862,
+            "delta_chroma": 1.6743054546295162,
+            "delta_hue_degrees": null
+          },
+          "light_skin": {
+            "a_lab": [
+              59.35713922918363,
+              15.197423271931243,
+              28.264640348927283
+            ],
+            "b_lab": [
+              57.714579329331855,
+              11.508282374933565,
+              24.958082391305723
+            ],
+            "delta_lab": [
+              -1.6425598998517756,
+              -3.689140896997678,
+              -3.3065579576215605
+            ],
+            "delta_e76": 5.2192996761646455,
+            "delta_chroma": -4.6077337819099995,
+            "delta_hue_degrees": 3.5115382222077756
+          },
+          "dark_skin": {
+            "a_lab": [
+              30.998186024261692,
+              19.18264671047093,
+              28.210785583982766
+            ],
+            "b_lab": [
+              30.35487547085281,
+              16.89907595371262,
+              24.670133682091677
+            ],
+            "delta_lab": [
+              -0.643310553408881,
+              -2.2835707567583086,
+              -3.5406519018910885
+            ],
+            "delta_e76": 4.262013580411721,
+            "delta_chroma": -4.211759552017931,
+            "delta_hue_degrees": -0.19645039564812805
+          },
+          "foliage": {
+            "a_lab": [
+              34.53279643232681,
+              -17.676023731772016,
+              31.4610868012293
+            ],
+            "b_lab": [
+              35.690181817178185,
+              -14.851732293379799,
+              31.393083516246257
+            ],
+            "delta_lab": [
+              1.1573853848513735,
+              2.8242914383922173,
+              -0.06800328498304253
+            ],
+            "delta_e76": 3.052996479659226,
+            "delta_chroma": -1.357642159009906,
+            "delta_hue_degrees": -4.010587157760085
+          },
+          "leaf_shadow": {
+            "a_lab": [
+              10.274902306164819,
+              -9.061863923031598,
+              5.729871117715568
+            ],
+            "b_lab": [
+              10.855124024310314,
+              -6.496661687116475,
+              5.9242790240570775
+            ],
+            "delta_lab": [
+              0.580221718145495,
+              2.565202235915123,
+              0.1944079063415094
+            ],
+            "delta_e76": 2.6371792103305656,
+            "delta_chroma": -1.9291658646660679,
+            "delta_hue_degrees": -10.056144439835066
+          },
+          "sky": {
+            "a_lab": [
+              63.53521606546917,
+              -6.959531646114847,
+              -26.821558213404796
+            ],
+            "b_lab": [
+              64.16642602325456,
+              -5.579947751023218,
+              -22.17810832094289
+            ],
+            "delta_lab": [
+              0.6312099577853871,
+              1.3795838950916295,
+              4.643449892461906
+            ],
+            "delta_e76": 4.885008151293927,
+            "delta_chroma": -4.840477421018509,
+            "delta_hue_degrees": 0.4237172489214913
+          },
+          "saturated_red": {
+            "a_lab": [
+              40.05396740645564,
+              47.6461215174136,
+              40.778105117443594
+            ],
+            "b_lab": [
+              38.814252563553545,
+              45.02095225272546,
+              38.879676670962496
+            ],
+            "delta_lab": [
+              -1.2397148429020959,
+              -2.6251692646881395,
+              -1.8984284464810983
+            ],
+            "delta_e76": 3.468780351418012,
+            "delta_chroma": -3.228266976385733,
+            "delta_hue_degrees": 0.2549014370330269
+          },
+          "saturated_green": {
+            "a_lab": [
+              58.06494696214814,
+              -30.73851946821604,
+              48.89676476890048
+            ],
+            "b_lab": [
+              60.89509409381667,
+              -25.058426465129013,
+              50.70223734648024
+            ],
+            "delta_lab": [
+              2.830147131668525,
+              5.680093003087027,
+              1.8054725775797564
+            ],
+            "delta_e76": 6.597948206753541,
+            "delta_chroma": -1.1994190412981496,
+            "delta_hue_degrees": -5.855322819885714
+          },
+          "saturated_blue": {
+            "a_lab": [
+              31.227085608920454,
+              13.423236403351163,
+              -45.45469215969236
+            ],
+            "b_lab": [
+              33.91225469025558,
+              16.851319456006596,
+              -48.86769785199516
+            ],
+            "delta_lab": [
+              2.6851690813351254,
+              3.428083052655433,
+              -3.4130056923028036
+            ],
+            "delta_e76": 5.532675145619238,
+            "delta_chroma": 4.296297021382401,
+            "delta_hue_degrees": 2.5736031944092588
+          },
+          "yellow": {
+            "a_lab": [
+              72.20555900414305,
+              5.312634428851104,
+              62.69415890478486
+            ],
+            "b_lab": [
+              71.33397152081947,
+              0.36805945564200027,
+              60.24755917903746
+            ],
+            "delta_lab": [
+              -0.8715874833235802,
+              -4.944574973209104,
+              -2.4465997257473973
+            ],
+            "delta_e76": 5.585189041097838,
+            "delta_chroma": -2.670166254479504,
+            "delta_hue_degrees": 4.493587976482445
+          },
+          "cyan": {
+            "a_lab": [
+              69.91815546505003,
+              -23.377968820350702,
+              -16.97224853456809
+            ],
+            "b_lab": [
+              71.52372792314546,
+              -19.063313735366293,
+              -12.427830955899521
+            ],
+            "delta_lab": [
+              1.6055724580954234,
+              4.314655084984409,
+              4.54441757866857
+            ],
+            "delta_e76": 6.468836259319624,
+            "delta_chroma": -6.13265574519226,
+            "delta_hue_degrees": -2.8781048514288727
+          },
+          "magenta": {
+            "a_lab": [
+              43.92954567850085,
+              54.371109593646885,
+              -36.408957693231095
+            ],
+            "b_lab": [
+              43.844446949356794,
+              51.28553762580912,
+              -39.758503066319896
+            ],
+            "delta_lab": [
+              -0.08509872914405747,
+              -3.0855719678377653,
+              -3.3495453730888016
+            ],
+            "delta_e76": 4.554936922591657,
+            "delta_chroma": -0.543897725448204,
+            "delta_hue_degrees": -3.97644124023941
+          },
+          "warm_highlight": {
+            "a_lab": [
+              79.95432385773748,
+              1.651173806979711,
+              15.828019038939667
+            ],
+            "b_lab": [
+              78.68765381701537,
+              -1.0942825353732477,
+              16.129087054061173
+            ],
+            "delta_lab": [
+              -1.2666700407221043,
+              -2.7454563423529588,
+              0.3010680151215066
+            ],
+            "delta_e76": 3.0385235673856847,
+            "delta_chroma": 0.25225444420271437,
+            "delta_hue_degrees": 9.8368362555168
+          },
+          "cool_highlight": {
+            "a_lab": [
+              80.95392040425773,
+              -2.864487596691556,
+              -7.049065938369559
+            ],
+            "b_lab": [
+              80.14243809332673,
+              -4.612490533526303,
+              -5.007397843749928
+            ],
+            "delta_lab": [
+              -0.8114823109309981,
+              -1.7480029368347472,
+              2.041668094619631
+            ],
+            "delta_e76": 2.8075659238430304,
+            "delta_chroma": -0.8008339251896972,
+            "delta_hue_degrees": -20.534201971803782
+          },
+          "red_shadow": {
+            "a_lab": [
+              5.932212870146493,
+              4.3776990883675895,
+              1.0444078679900048
+            ],
+            "b_lab": [
+              6.29260270712108,
+              4.956960966005397,
+              1.1449574665247875
+            ],
+            "delta_lab": [
+              0.36038983697458704,
+              0.5792618776378076,
+              0.10054959853478262
+            ],
+            "delta_e76": 0.6895907331486943,
+            "delta_chroma": 0.5869141520648489,
+            "delta_hue_degrees": -0.41242088242901787
+          },
+          "blue_shadow": {
+            "a_lab": [
+              7.727050461996537,
+              6.077396776774824,
+              -20.323900703996685
+            ],
+            "b_lab": [
+              8.753655907105536,
+              6.134686780371018,
+              -19.89580897310455
+            ],
+            "delta_lab": [
+              1.0266054451089985,
+              0.05729000359619363,
+              0.4280917308921346
+            ],
+            "delta_e76": 1.1137609323807873,
+            "delta_chroma": -0.392977083275035,
+            "delta_hue_degrees": 0.48856829143394975
+          },
+          "orange": {
+            "a_lab": [
+              53.96005335181739,
+              26.25496510873493,
+              51.044885035834064
+            ],
+            "b_lab": [
+              52.488913024403786,
+              20.75388289097474,
+              48.843327561496764
+            ],
+            "delta_lab": [
+              -1.4711403274136075,
+              -5.501082217760189,
+              -2.2015574743372994
+            ],
+            "delta_e76": 6.105162957883303,
+            "delta_chroma": -4.331538099762945,
+            "delta_hue_degrees": 4.198060044823876
+          }
+        }
+      },
+      "srgb_display": {
+        "median_delta_e76": 3.2055708833883076,
+        "p95_delta_e76": 6.469093232145897,
+        "patches": {
+          "gray_-6": {
+            "a_lab": [
+              3.7601363810963555,
+              0.06491346174791746,
+              -1.7896809504338806
+            ],
+            "b_lab": [
+              3.7964113587238337,
+              0.5432892322388971,
+              -1.9104730275700255
+            ],
+            "delta_lab": [
+              0.03627497762747822,
+              0.4783757704909797,
+              -0.12079207713614482
+            ],
+            "delta_e76": 0.4947221216941657,
+            "delta_chroma": 0.19536232291575173,
+            "delta_hue_degrees": null
+          },
+          "gray_-4": {
+            "a_lab": [
+              4.752303137907184,
+              -0.3612650798621164,
+              -1.0486159234189218
+            ],
+            "b_lab": [
+              5.325651960530529,
+              0.2299315583630529,
+              -1.1798851699718338
+            ],
+            "delta_lab": [
+              0.5733488226233447,
+              0.5911966382251693,
+              -0.13126924655291194
+            ],
+            "delta_e76": 0.8339508094263633,
+            "delta_chroma": 0.09297824773688523,
+            "delta_hue_degrees": null
+          },
+          "gray_-2": {
+            "a_lab": [
+              14.409290416756463,
+              -0.9518751889766586,
+              2.0052405837694742
+            ],
+            "b_lab": [
+              15.98859624314246,
+              0.7896620743303995,
+              0.4921262416800687
+            ],
+            "delta_lab": [
+              1.5793058263859976,
+              1.741537263307058,
+              -1.5131143420894055
+            ],
+            "delta_e76": 2.7958315301499215,
+            "delta_chroma": -1.289238058652404,
+            "delta_hue_degrees": null
+          },
+          "gray_-1": {
+            "a_lab": [
+              29.322344537191306,
+              -0.7648956793224471,
+              1.6854837128354783
+            ],
+            "b_lab": [
+              30.369216512180607,
+              0.7642832721357351,
+              0.4318155373374877
+            ],
+            "delta_lab": [
+              1.0468719749893012,
+              1.5291789514581822,
+              -1.2536681754979906
+            ],
+            "delta_e76": 2.237412141706844,
+            "delta_chroma": -0.9730896989397679,
+            "delta_hue_degrees": null
+          },
+          "gray_0": {
+            "a_lab": [
+              48.93960105750102,
+              0.04805779016137102,
+              0.019357573817124774
+            ],
+            "b_lab": [
+              48.829747955764134,
+              0.12581823423718497,
+              0.04920968821822136
+            ],
+            "delta_lab": [
+              -0.10985310173688845,
+              0.07776044407581395,
+              0.029852114401096586
+            ],
+            "delta_e76": 0.1378605794210191,
+            "delta_chroma": 0.08328939147585918,
+            "delta_hue_degrees": null
+          },
+          "gray_+1": {
+            "a_lab": [
+              67.4358629994898,
+              0.346303521626401,
+              -1.2896315169761863
+            ],
+            "b_lab": [
+              66.15644580357964,
+              -1.4509024398003945,
+              -0.0877695047128757
+            ],
+            "delta_lab": [
+              -1.2794171959101561,
+              -1.7972059614267955,
+              1.2018620122633106
+            ],
+            "delta_e76": 2.51223604096037,
+            "delta_chroma": 0.11823620700919157,
+            "delta_hue_degrees": null
+          },
+          "gray_+2": {
+            "a_lab": [
+              80.3627391323756,
+              0.4224051948316099,
+              -1.1710385243022703
+            ],
+            "b_lab": [
+              79.19646705311902,
+              -2.2568291029471665,
+              0.6882724613160196
+            ],
+            "delta_lab": [
+              -1.1662720792565722,
+              -2.6792342977787764,
+              1.85931098561829
+            ],
+            "delta_e76": 3.4634555470640067,
+            "delta_chroma": 1.1145558486418412,
+            "delta_hue_degrees": null
+          },
+          "white": {
+            "a_lab": [
+              83.35877539368568,
+              0.30419854613544794,
+              -0.8000328538736445
+            ],
+            "b_lab": [
+              82.56829309215553,
+              -2.31930694024185,
+              1.011349308395726
+            ],
+            "delta_lab": [
+              -0.7904823015301474,
+              -2.6235054863772977,
+              1.8113821622693704
+            ],
+            "delta_e76": 3.2846230596328465,
+            "delta_chroma": 1.674305454629537,
+            "delta_hue_degrees": null
+          },
+          "light_skin": {
+            "a_lab": [
+              59.357139229183645,
+              15.197423271931243,
+              28.264640348927283
+            ],
+            "b_lab": [
+              57.714579329331855,
+              11.508282374933565,
+              24.958082391305723
+            ],
+            "delta_lab": [
+              -1.6425598998517899,
+              -3.689140896997678,
+              -3.3065579576215605
+            ],
+            "delta_e76": 5.21929967616465,
+            "delta_chroma": -4.6077337819099995,
+            "delta_hue_degrees": 3.5115382222077756
+          },
+          "dark_skin": {
+            "a_lab": [
+              30.998186024261692,
+              19.18264671047093,
+              28.210785583982776
+            ],
+            "b_lab": [
+              30.35487547085281,
+              16.89907595371262,
+              24.670133682091677
+            ],
+            "delta_lab": [
+              -0.643310553408881,
+              -2.2835707567583086,
+              -3.540651901891099
+            ],
+            "delta_e76": 4.26201358041173,
+            "delta_chroma": -4.211759552017945,
+            "delta_hue_degrees": -0.19645039564812805
+          },
+          "foliage": {
+            "a_lab": [
+              34.53279643232681,
+              -17.676023731772016,
+              31.4610868012293
+            ],
+            "b_lab": [
+              35.690181817178185,
+              -14.851732293379799,
+              31.393083516246257
+            ],
+            "delta_lab": [
+              1.1573853848513735,
+              2.8242914383922173,
+              -0.06800328498304253
+            ],
+            "delta_e76": 3.052996479659226,
+            "delta_chroma": -1.357642159009906,
+            "delta_hue_degrees": -4.010587157760085
+          },
+          "leaf_shadow": {
+            "a_lab": [
+              10.274902306164819,
+              -9.061863923031598,
+              5.729871117715568
+            ],
+            "b_lab": [
+              10.855124024310314,
+              -6.496661687116475,
+              5.9242790240570775
+            ],
+            "delta_lab": [
+              0.580221718145495,
+              2.565202235915123,
+              0.1944079063415094
+            ],
+            "delta_e76": 2.6371792103305656,
+            "delta_chroma": -1.9291658646660679,
+            "delta_hue_degrees": -10.056144439835066
+          },
+          "sky": {
+            "a_lab": [
+              63.53521606546917,
+              -6.959531646114902,
+              -26.821558213404796
+            ],
+            "b_lab": [
+              64.16642602325456,
+              -5.579947751023107,
+              -22.17810832094289
+            ],
+            "delta_lab": [
+              0.6312099577853871,
+              1.3795838950917956,
+              4.643449892461906
+            ],
+            "delta_e76": 4.885008151293974,
+            "delta_chroma": -4.840477421018548,
+            "delta_hue_degrees": 0.4237172489218608
+          },
+          "saturated_red": {
+            "a_lab": [
+              40.05396740645564,
+              47.6461215174136,
+              40.778105117443594
+            ],
+            "b_lab": [
+              38.814252563553545,
+              45.02095225272546,
+              38.879676670962496
+            ],
+            "delta_lab": [
+              -1.2397148429020959,
+              -2.6251692646881395,
+              -1.8984284464810983
+            ],
+            "delta_e76": 3.468780351418012,
+            "delta_chroma": -3.228266976385733,
+            "delta_hue_degrees": 0.2549014370330269
+          },
+          "saturated_green": {
+            "a_lab": [
+              58.06494696214814,
+              -30.73851946821604,
+              48.89676476890048
+            ],
+            "b_lab": [
+              60.89509409381667,
+              -25.058426465129013,
+              50.70223734648023
+            ],
+            "delta_lab": [
+              2.830147131668525,
+              5.680093003087027,
+              1.8054725775797493
+            ],
+            "delta_e76": 6.597948206753539,
+            "delta_chroma": -1.1994190412981567,
+            "delta_hue_degrees": -5.855322819885714
+          },
+          "saturated_blue": {
+            "a_lab": [
+              31.227085608920454,
+              13.423236403351163,
+              -45.45469215969236
+            ],
+            "b_lab": [
+              33.91225469025558,
+              16.851319456006596,
+              -48.86769785199516
+            ],
+            "delta_lab": [
+              2.6851690813351254,
+              3.428083052655433,
+              -3.4130056923028036
+            ],
+            "delta_e76": 5.532675145619238,
+            "delta_chroma": 4.296297021382401,
+            "delta_hue_degrees": 2.5736031944092588
+          },
+          "yellow": {
+            "a_lab": [
+              72.20555900414305,
+              5.312634428851104,
+              62.69415890478486
+            ],
+            "b_lab": [
+              71.33397152081947,
+              0.36805945564200027,
+              60.24755917903746
+            ],
+            "delta_lab": [
+              -0.8715874833235802,
+              -4.944574973209104,
+              -2.4465997257473973
+            ],
+            "delta_e76": 5.585189041097838,
+            "delta_chroma": -2.670166254479504,
+            "delta_hue_degrees": 4.493587976482445
+          },
+          "cyan": {
+            "a_lab": [
+              69.91815546505003,
+              -23.377968820350702,
+              -16.97224853456809
+            ],
+            "b_lab": [
+              71.52372792314546,
+              -19.063313735366293,
+              -12.427830955899498
+            ],
+            "delta_lab": [
+              1.6055724580954234,
+              4.314655084984409,
+              4.544417578668593
+            ],
+            "delta_e76": 6.46883625931964,
+            "delta_chroma": -6.132655745192274,
+            "delta_hue_degrees": -2.878104851428901
+          },
+          "magenta": {
+            "a_lab": [
+              43.92954567850085,
+              54.371109593646885,
+              -36.408957693231095
+            ],
+            "b_lab": [
+              43.844446949356794,
+              51.28553762580912,
+              -39.758503066319896
+            ],
+            "delta_lab": [
+              -0.08509872914405747,
+              -3.0855719678377653,
+              -3.3495453730888016
+            ],
+            "delta_e76": 4.554936922591657,
+            "delta_chroma": -0.543897725448204,
+            "delta_hue_degrees": -3.97644124023941
+          },
+          "warm_highlight": {
+            "a_lab": [
+              79.95432385773748,
+              1.651173806979711,
+              15.828019038939711
+            ],
+            "b_lab": [
+              78.68765381701537,
+              -1.0942825353732477,
+              16.129087054061173
+            ],
+            "delta_lab": [
+              -1.2666700407221043,
+              -2.7454563423529588,
+              0.3010680151214622
+            ],
+            "delta_e76": 3.0385235673856803,
+            "delta_chroma": 0.25225444420266996,
+            "delta_hue_degrees": 9.836836255516772
+          },
+          "cool_highlight": {
+            "a_lab": [
+              80.95392040425773,
+              -2.8644875966915007,
+              -7.049065938369559
+            ],
+            "b_lab": [
+              80.14243809332673,
+              -4.612490533526303,
+              -5.007397843749928
+            ],
+            "delta_lab": [
+              -0.8114823109309981,
+              -1.7480029368348027,
+              2.041668094619631
+            ],
+            "delta_e76": 2.807565923843065,
+            "delta_chroma": -0.8008339251896768,
+            "delta_hue_degrees": -20.53420197180418
+          },
+          "red_shadow": {
+            "a_lab": [
+              5.932212870146493,
+              4.3776990883675895,
+              1.0444078679900048
+            ],
+            "b_lab": [
+              6.29260270712108,
+              4.956960966005397,
+              1.1449574665247875
+            ],
+            "delta_lab": [
+              0.36038983697458704,
+              0.5792618776378076,
+              0.10054959853478262
+            ],
+            "delta_e76": 0.6895907331486943,
+            "delta_chroma": 0.5869141520648489,
+            "delta_hue_degrees": -0.41242088242901787
+          },
+          "blue_shadow": {
+            "a_lab": [
+              7.727050461996537,
+              6.077396776774824,
+              -20.323900703996685
+            ],
+            "b_lab": [
+              8.75365590710554,
+              6.134686780371005,
+              -19.895808973104543
+            ],
+            "delta_lab": [
+              1.026605445109002,
+              0.057290003596180306,
+              0.4280917308921417
+            ],
+            "delta_e76": 1.1137609323807927,
+            "delta_chroma": -0.39297708327504566,
+            "delta_hue_degrees": 0.48856829143392133
+          },
+          "orange": {
+            "a_lab": [
+              53.96005335181739,
+              26.254965108734957,
+              51.044885035834064
+            ],
+            "b_lab": [
+              52.488913024403786,
+              20.75388289097474,
+              48.843327561496764
+            ],
+            "delta_lab": [
+              -1.4711403274136075,
+              -5.501082217760217,
+              -2.2015574743372994
+            ],
+            "delta_e76": 6.105162957883328,
+            "delta_chroma": -4.331538099762959,
+            "delta_hue_degrees": 4.1980600448239045
+          }
+        }
+      }
+    },
+    "matched": {
+      "linear": {
+        "median_delta_e76": 4.688149354986622,
+        "p95_delta_e76": 15.179809421417085,
+        "patches": {
+          "gray_-6": {
+            "a_lab": [
+              3.510545493207939,
+              -1.3306130827845792,
+              -2.2026953693636275
+            ],
+            "b_lab": [
+              0.30348838183595106,
+              -0.11578945156315301,
+              0.027397663021222485
+            ],
+            "delta_lab": [
+              -3.207057111371988,
+              1.2148236312214262,
+              2.23009303238485
+            ],
+            "delta_e76": 4.09076113989403,
+            "delta_chroma": -2.4544153654641154,
+            "delta_hue_degrees": null
+          },
+          "gray_-4": {
+            "a_lab": [
+              3.924454555723454,
+              -1.88683406326548,
+              -1.9058888429371756
+            ],
+            "b_lab": [
+              0.8461681190422681,
+              -0.46644924886479755,
+              0.14668689468987917
+            ],
+            "delta_lab": [
+              -3.0782864366811857,
+              1.4203848144006825,
+              2.0525757376270546
+            ],
+            "delta_e76": 3.9631310306285177,
+            "delta_chroma": -2.192923639876806,
+            "delta_hue_degrees": null
+          },
+          "gray_-2": {
+            "a_lab": [
+              11.356375066054884,
+              -4.600742125687257,
+              0.5774345624756982
+            ],
+            "b_lab": [
+              11.993508731889474,
+              -4.519122411899001,
+              0.24575183708612225
+            ],
+            "delta_lab": [
+              0.6371336658345896,
+              0.08161971378825594,
+              -0.331682725389576
+            ],
+            "delta_e76": 0.7229208228710501,
+            "delta_chroma": -0.1110376278854277,
+            "delta_hue_degrees": 4.041026231108646
+          },
+          "gray_-1": {
+            "a_lab": [
+              27.321909002686695,
+              -2.382757325490259,
+              0.5999876275662674
+            ],
+            "b_lab": [
+              29.337711067989375,
+              -3.289421786033725,
+              -1.1452361611286377
+            ],
+            "delta_lab": [
+              2.0158020653026796,
+              -0.9066644605434662,
+              -1.7452237886949051
+            ],
+            "delta_e76": 2.8162571763100264,
+            "delta_chroma": 1.0259461296371861,
+            "delta_hue_degrees": 33.32941366789419
+          },
+          "gray_0": {
+            "a_lab": [
+              49.05576848729328,
+              -0.05302545616875376,
+              0.007922933318149639
+            ],
+            "b_lab": [
+              48.48396248385815,
+              -0.15379391006337118,
+              -0.13653171371856843
+            ],
+            "delta_lab": [
+              -0.5718060034351282,
+              -0.10076845389461742,
+              -0.14445464703671806
+            ],
+            "delta_e76": 0.5983172502237156,
+            "delta_chroma": 0.15203967464855891,
+            "delta_hue_degrees": null
+          },
+          "gray_+1": {
+            "a_lab": [
+              67.68704466137771,
+              0.35590682728481315,
+              1.6757981617397055
+            ],
+            "b_lab": [
+              65.52345997044759,
+              0.8305938034618987,
+              2.5643919752437183
+            ],
+            "delta_lab": [
+              -2.163584690930122,
+              0.47468697617708555,
+              0.8885938135040128
+            ],
+            "delta_e76": 2.3866347449027345,
+            "delta_chroma": 0.9823752917551518,
+            "delta_hue_degrees": null
+          },
+          "gray_+2": {
+            "a_lab": [
+              81.18633197804645,
+              0.1633030741903796,
+              3.200106827161342
+            ],
+            "b_lab": [
+              78.55513643197793,
+              0.12154601639841056,
+              5.251747994239642
+            ],
+            "delta_lab": [
+              -2.6311955460685255,
+              -0.04175705779196903,
+              2.0516411670782997
+            ],
+            "delta_e76": 3.3367896445500866,
+            "delta_chroma": 2.0488834939814176,
+            "delta_hue_degrees": 1.595486601562186
+          },
+          "white": {
+            "a_lab": [
+              84.28186264388724,
+              -0.02569303389093891,
+              2.7979369133715792
+            ],
+            "b_lab": [
+              82.15336821343091,
+              -0.43871944406870256,
+              6.010446875245923
+            ],
+            "delta_lab": [
+              -2.1284944304563282,
+              -0.41302641017776365,
+              3.2125099618743436
+            ],
+            "delta_e76": 3.8757321387229324,
+            "delta_chroma": 3.228382409860489,
+            "delta_hue_degrees": 3.648652734607765
+          },
+          "light_skin": {
+            "a_lab": [
+              60.060900572260536,
+              16.055888963309563,
+              27.466789657124522
+            ],
+            "b_lab": [
+              57.76541276868123,
+              12.361877484454553,
+              24.990770135983652
+            ],
+            "delta_lab": [
+              -2.295487803579306,
+              -3.6940114788550105,
+              -2.47601952114087
+            ],
+            "delta_e76": 5.0045636904094435,
+            "delta_chroma": -3.9342641224316424,
+            "delta_hue_degrees": 3.98904001647864
+          },
+          "dark_skin": {
+            "a_lab": [
+              29.919060698985113,
+              20.73043106018596,
+              28.051609986130355
+            ],
+            "b_lab": [
+              28.993699230293565,
+              13.136290641395265,
+              29.447509258383175
+            ],
+            "delta_lab": [
+              -0.9253614686915483,
+              -7.594140418790696,
+              1.3958992722528194
+            ],
+            "delta_e76": 7.776618630634105,
+            "delta_chroma": -2.635761061606736,
+            "delta_hue_degrees": 12.423530361420887
+          },
+          "foliage": {
+            "a_lab": [
+              38.48285214147494,
+              -29.586524553735867,
+              33.93618805524547
+            ],
+            "b_lab": [
+              33.2684020229068,
+              -15.355627357280854,
+              34.69354438019503
+            ],
+            "delta_lab": [
+              -5.214450118568145,
+              14.230897196455013,
+              0.757356324949555
+            ],
+            "delta_e76": 15.175062229132623,
+            "delta_chroma": -7.082602715850733,
+            "delta_hue_degrees": -17.20828823580638
+          },
+          "leaf_shadow": {
+            "a_lab": [
+              9.393720138906055,
+              -12.408943080989415,
+              3.770684387396628
+            ],
+            "b_lab": [
+              5.111540152439275,
+              -7.307575508439412,
+              6.342679440607101
+            ],
+            "delta_lab": [
+              -4.2821799864667796,
+              5.101367572550003,
+              2.5719950532104736
+            ],
+            "delta_e76": 7.139760157071138,
+            "delta_chroma": -3.2929194093676024,
+            "delta_hue_degrees": -24.05429275236773
+          },
+          "sky": {
+            "a_lab": [
+              63.27807688143528,
+              -7.291116881136039,
+              -24.513925587809958
+            ],
+            "b_lab": [
+              62.878319417125425,
+              -4.807076065238336,
+              -18.291239484476307
+            ],
+            "delta_lab": [
+              -0.39975746430985737,
+              2.4840408158977034,
+              6.2226861033336505
+            ],
+            "delta_e76": 6.712085156338446,
+            "delta_chroma": -6.662879002984123,
+            "delta_hue_degrees": 1.8391394252992086
+          },
+          "saturated_red": {
+            "a_lab": [
+              39.97613201006169,
+              52.16245262995378,
+              41.180697075835006
+            ],
+            "b_lab": [
+              35.95310644291692,
+              40.50904784511344,
+              40.225471104270824
+            ],
+            "delta_lab": [
+              -4.023025567144771,
+              -11.65340478484034,
+              -0.9552259715641824
+            ],
+            "delta_e76": 12.365234912851069,
+            "delta_chroma": -9.37051583873938,
+            "delta_hue_degrees": 6.508714773357724
+          },
+          "saturated_green": {
+            "a_lab": [
+              64.23075462731227,
+              -41.64723028788486,
+              52.45424616567187
+            ],
+            "b_lab": [
+              59.00859302765778,
+              -21.623168197213104,
+              52.665151301391866
+            ],
+            "delta_lab": [
+              -5.222161599654484,
+              20.024062090671755,
+              0.21090513571999736
+            ],
+            "delta_e76": 20.694891044899382,
+            "delta_chroma": -10.045799923500674,
+            "delta_hue_degrees": -16.126620495215377
+          },
+          "saturated_blue": {
+            "a_lab": [
+              27.906346236824007,
+              18.863197846172962,
+              -48.42564248125465
+            ],
+            "b_lab": [
+              30.667973595392965,
+              10.527402336193676,
+              -41.72323520658251
+            ],
+            "delta_lab": [
+              2.7616273585689584,
+              -8.335795509979286,
+              6.70240727467214
+            ],
+            "delta_e76": 11.046915213188042,
+            "delta_chroma": -8.938972720597917,
+            "delta_hue_degrees": -7.121344031083879
+          },
+          "yellow": {
+            "a_lab": [
+              76.04432481449233,
+              -0.7305815748691602,
+              64.87299173119702
+            ],
+            "b_lab": [
+              70.10036354621249,
+              2.0327114345179975,
+              62.010837261785724
+            ],
+            "delta_lab": [
+              -5.9439612682798355,
+              2.7632930093871577,
+              -2.862154469411294
+            ],
+            "delta_e76": 7.152509491172299,
+            "delta_chroma": -2.8329610091293063,
+            "delta_hue_degrees": -2.5227017018389404
+          },
+          "cyan": {
+            "a_lab": [
+              71.97983987995885,
+              -27.34772132834418,
+              -12.815670033636817
+            ],
+            "b_lab": [
+              70.52674236852937,
+              -18.70074476299921,
+              -7.6156718116930255
+            ],
+            "delta_lab": [
+              -1.4530975114294762,
+              8.646976565344968,
+              5.199998221943791
+            ],
+            "delta_e76": 10.194198232699136,
+            "delta_chroma": -10.009657010028736,
+            "delta_hue_degrees": -2.950627245889052
+          },
+          "magenta": {
+            "a_lab": [
+              41.59522588601701,
+              56.01068644162416,
+              -28.140957004929735
+            ],
+            "b_lab": [
+              42.312805577128266,
+              51.71354863238975,
+              -37.215415421587174
+            ],
+            "delta_lab": [
+              0.7175796911112542,
+              -4.297137809234407,
+              -9.07445841665744
+            ],
+            "delta_e76": 10.066087100770202,
+            "delta_chroma": 1.0298486138115308,
+            "delta_hue_degrees": -9.064579105631708
+          },
+          "warm_highlight": {
+            "a_lab": [
+              81.15646058923564,
+              0.9588966824841116,
+              19.309478442630667
+            ],
+            "b_lab": [
+              78.08814496953701,
+              1.3873768483483317,
+              19.63391085178523
+            ],
+            "delta_lab": [
+              -3.068315619698623,
+              0.4284801658642201,
+              0.3244324091545643
+            ],
+            "delta_e76": 3.115030077340412,
+            "delta_chroma": 0.34959453122375805,
+            "delta_hue_degrees": -1.1989945036411314
+          },
+          "cool_highlight": {
+            "a_lab": [
+              81.8811890473371,
+              -3.18731147732515,
+              -3.939477340461317
+            ],
+            "b_lab": [
+              79.57546302521777,
+              -2.336313775477661,
+              -0.28546065217069927
+            ],
+            "delta_lab": [
+              -2.3057260221193303,
+              0.850997701847489,
+              3.6540166882906178
+            ],
+            "delta_e76": 4.4036811346797435,
+            "delta_chroma": -2.713700921872657,
+            "delta_hue_degrees": -44.05861907829012
+          },
+          "red_shadow": {
+            "a_lab": [
+              4.488450193627301,
+              0.5026052983468227,
+              -0.9434588776820962
+            ],
+            "b_lab": [
+              1.149760908632146,
+              1.2430101799580928,
+              1.126574870214725
+            ],
+            "delta_lab": [
+              -3.338689284995155,
+              0.7404048816112702,
+              2.0700337478968214
+            ],
+            "delta_e76": 3.9975098808992353,
+            "delta_chroma": 0.6085872586931342,
+            "delta_hue_degrees": null
+          },
+          "blue_shadow": {
+            "a_lab": [
+              5.730054074811953,
+              2.0723063915013133,
+              -15.40527846579996
+            ],
+            "b_lab": [
+              3.485480225409333,
+              4.5828770052910865,
+              -17.66281779521308
+            ],
+            "delta_lab": [
+              -2.24457384940262,
+              2.510570613789773,
+              -2.2575393294131203
+            ],
+            "delta_e76": 4.054326133415255,
+            "delta_chroma": 2.7036457796860347,
+            "delta_hue_degrees": 6.8840881826245095
+          },
+          "orange": {
+            "a_lab": [
+              56.82185100946185,
+              23.552446299092868,
+              53.01715351465486
+            ],
+            "b_lab": [
+              51.74820017864998,
+              18.340966059100626,
+              51.33761532737995
+            ],
+            "delta_lab": [
+              -5.0736508308118715,
+              -5.211480239992241,
+              -1.6795381872749076
+            ],
+            "delta_e76": 7.464737608740327,
+            "delta_chroma": -3.4977236575494715,
+            "delta_hue_degrees": 4.292937232036195
+          }
+        }
+      },
+      "srgb_display": {
+        "median_delta_e76": 4.688149354986621,
+        "p95_delta_e76": 15.179809421417085,
+        "patches": {
+          "gray_-6": {
+            "a_lab": [
+              3.510545493207939,
+              -1.3306130827845792,
+              -2.2026953693636275
+            ],
+            "b_lab": [
+              0.30348838183595106,
+              -0.11578945156315301,
+              0.027397663021222485
+            ],
+            "delta_lab": [
+              -3.207057111371988,
+              1.2148236312214262,
+              2.23009303238485
+            ],
+            "delta_e76": 4.09076113989403,
+            "delta_chroma": -2.4544153654641154,
+            "delta_hue_degrees": null
+          },
+          "gray_-4": {
+            "a_lab": [
+              3.924454555723454,
+              -1.88683406326548,
+              -1.90588884293717
+            ],
+            "b_lab": [
+              0.8461681190422681,
+              -0.46644924886479755,
+              0.14668689468987917
+            ],
+            "delta_lab": [
+              -3.0782864366811857,
+              1.4203848144006825,
+              2.0525757376270493
+            ],
+            "delta_e76": 3.963131030628515,
+            "delta_chroma": -2.1929236398768017,
+            "delta_hue_degrees": null
+          },
+          "gray_-2": {
+            "a_lab": [
+              11.356375066054884,
+              -4.600742125687257,
+              0.5774345624756982
+            ],
+            "b_lab": [
+              11.993508731889474,
+              -4.519122411899001,
+              0.24575183708612225
+            ],
+            "delta_lab": [
+              0.6371336658345896,
+              0.08161971378825594,
+              -0.331682725389576
+            ],
+            "delta_e76": 0.7229208228710501,
+            "delta_chroma": -0.1110376278854277,
+            "delta_hue_degrees": 4.041026231108646
+          },
+          "gray_-1": {
+            "a_lab": [
+              27.321909002686695,
+              -2.382757325490259,
+              0.5999876275662674
+            ],
+            "b_lab": [
+              29.337711067989375,
+              -3.289421786033725,
+              -1.1452361611286266
+            ],
+            "delta_lab": [
+              2.0158020653026796,
+              -0.9066644605434662,
+              -1.745223788694894
+            ],
+            "delta_e76": 2.8162571763100193,
+            "delta_chroma": 1.0259461296371826,
+            "delta_hue_degrees": 33.32941366789396
+          },
+          "gray_0": {
+            "a_lab": [
+              49.05576848729328,
+              -0.05302545616875376,
+              0.007922933318149639
+            ],
+            "b_lab": [
+              48.48396248385815,
+              -0.15379391006337118,
+              -0.13653171371856843
+            ],
+            "delta_lab": [
+              -0.5718060034351282,
+              -0.10076845389461742,
+              -0.14445464703671806
+            ],
+            "delta_e76": 0.5983172502237156,
+            "delta_chroma": 0.15203967464855891,
+            "delta_hue_degrees": null
+          },
+          "gray_+1": {
+            "a_lab": [
+              67.68704466137771,
+              0.35590682728481315,
+              1.6757981617397055
+            ],
+            "b_lab": [
+              65.52345997044759,
+              0.8305938034618987,
+              2.5643919752437183
+            ],
+            "delta_lab": [
+              -2.163584690930122,
+              0.47468697617708555,
+              0.8885938135040128
+            ],
+            "delta_e76": 2.3866347449027345,
+            "delta_chroma": 0.9823752917551518,
+            "delta_hue_degrees": null
+          },
+          "gray_+2": {
+            "a_lab": [
+              81.18633197804645,
+              0.1633030741903796,
+              3.200106827161342
+            ],
+            "b_lab": [
+              78.55513643197793,
+              0.12154601639841056,
+              5.251747994239642
+            ],
+            "delta_lab": [
+              -2.6311955460685255,
+              -0.04175705779196903,
+              2.0516411670782997
+            ],
+            "delta_e76": 3.3367896445500866,
+            "delta_chroma": 2.0488834939814176,
+            "delta_hue_degrees": 1.595486601562186
+          },
+          "white": {
+            "a_lab": [
+              84.28186264388724,
+              -0.02569303389093891,
+              2.7979369133715792
+            ],
+            "b_lab": [
+              82.15336821343091,
+              -0.43871944406870256,
+              6.010446875245923
+            ],
+            "delta_lab": [
+              -2.1284944304563282,
+              -0.41302641017776365,
+              3.2125099618743436
+            ],
+            "delta_e76": 3.8757321387229324,
+            "delta_chroma": 3.228382409860489,
+            "delta_hue_degrees": 3.648652734607765
+          },
+          "light_skin": {
+            "a_lab": [
+              60.060900572260536,
+              16.055888963309563,
+              27.466789657124522
+            ],
+            "b_lab": [
+              57.76541276868123,
+              12.361877484454553,
+              24.990770135983652
+            ],
+            "delta_lab": [
+              -2.295487803579306,
+              -3.6940114788550105,
+              -2.47601952114087
+            ],
+            "delta_e76": 5.0045636904094435,
+            "delta_chroma": -3.9342641224316424,
+            "delta_hue_degrees": 3.98904001647864
+          },
+          "dark_skin": {
+            "a_lab": [
+              29.919060698985113,
+              20.73043106018596,
+              28.051609986130355
+            ],
+            "b_lab": [
+              28.993699230293565,
+              13.136290641395265,
+              29.447509258383175
+            ],
+            "delta_lab": [
+              -0.9253614686915483,
+              -7.594140418790696,
+              1.3958992722528194
+            ],
+            "delta_e76": 7.776618630634105,
+            "delta_chroma": -2.635761061606736,
+            "delta_hue_degrees": 12.423530361420887
+          },
+          "foliage": {
+            "a_lab": [
+              38.48285214147495,
+              -29.586524553735867,
+              33.936188055245495
+            ],
+            "b_lab": [
+              33.2684020229068,
+              -15.355627357280854,
+              34.69354438019503
+            ],
+            "delta_lab": [
+              -5.214450118568152,
+              14.230897196455013,
+              0.7573563249495336
+            ],
+            "delta_e76": 15.175062229132624,
+            "delta_chroma": -7.082602715850747,
+            "delta_hue_degrees": -17.20828823580632
+          },
+          "leaf_shadow": {
+            "a_lab": [
+              9.393720138906055,
+              -12.40894308098943,
+              3.770684387396628
+            ],
+            "b_lab": [
+              5.111540152439275,
+              -7.307575508439412,
+              6.342679440607101
+            ],
+            "delta_lab": [
+              -4.2821799864667796,
+              5.101367572550017,
+              2.5719950532104736
+            ],
+            "delta_e76": 7.139760157071149,
+            "delta_chroma": -3.2929194093676166,
+            "delta_hue_degrees": -24.054292752367758
+          },
+          "sky": {
+            "a_lab": [
+              63.27807688143528,
+              -7.291116881136039,
+              -24.513925587809958
+            ],
+            "b_lab": [
+              62.878319417125425,
+              -4.807076065238336,
+              -18.291239484476307
+            ],
+            "delta_lab": [
+              -0.39975746430985737,
+              2.4840408158977034,
+              6.2226861033336505
+            ],
+            "delta_e76": 6.712085156338446,
+            "delta_chroma": -6.662879002984123,
+            "delta_hue_degrees": 1.8391394252992086
+          },
+          "saturated_red": {
+            "a_lab": [
+              39.97613201006169,
+              52.16245262995378,
+              41.180697075835006
+            ],
+            "b_lab": [
+              35.95310644291692,
+              40.5090478451135,
+              40.225471104270824
+            ],
+            "delta_lab": [
+              -4.023025567144771,
+              -11.653404784840284,
+              -0.9552259715641824
+            ],
+            "delta_e76": 12.365234912851015,
+            "delta_chroma": -9.370515838739337,
+            "delta_hue_degrees": 6.508714773357667
+          },
+          "saturated_green": {
+            "a_lab": [
+              64.23075462731225,
+              -41.64723028788486,
+              52.45424616567185
+            ],
+            "b_lab": [
+              59.00859302765778,
+              -21.623168197213104,
+              52.665151301391866
+            ],
+            "delta_lab": [
+              -5.22216159965447,
+              20.024062090671755,
+              0.21090513572001868
+            ],
+            "delta_e76": 20.69489104489938,
+            "delta_chroma": -10.04579992350066,
+            "delta_hue_degrees": -16.126620495215406
+          },
+          "saturated_blue": {
+            "a_lab": [
+              27.906346236824007,
+              18.863197846172962,
+              -48.42564248125465
+            ],
+            "b_lab": [
+              30.667973595392965,
+              10.527402336193676,
+              -41.72323520658251
+            ],
+            "delta_lab": [
+              2.7616273585689584,
+              -8.335795509979286,
+              6.70240727467214
+            ],
+            "delta_e76": 11.046915213188042,
+            "delta_chroma": -8.938972720597917,
+            "delta_hue_degrees": -7.121344031083879
+          },
+          "yellow": {
+            "a_lab": [
+              76.04432481449233,
+              -0.7305815748691602,
+              64.87299173119703
+            ],
+            "b_lab": [
+              70.10036354621249,
+              2.0327114345179975,
+              62.010837261785724
+            ],
+            "delta_lab": [
+              -5.9439612682798355,
+              2.7632930093871577,
+              -2.8621544694113084
+            ],
+            "delta_e76": 7.152509491172304,
+            "delta_chroma": -2.8329610091293205,
+            "delta_hue_degrees": -2.5227017018389404
+          },
+          "cyan": {
+            "a_lab": [
+              71.97983987995885,
+              -27.34772132834418,
+              -12.815670033636817
+            ],
+            "b_lab": [
+              70.52674236852937,
+              -18.70074476299921,
+              -7.6156718116930255
+            ],
+            "delta_lab": [
+              -1.4530975114294762,
+              8.646976565344968,
+              5.199998221943791
+            ],
+            "delta_e76": 10.194198232699136,
+            "delta_chroma": -10.009657010028736,
+            "delta_hue_degrees": -2.950627245889052
+          },
+          "magenta": {
+            "a_lab": [
+              41.59522588601701,
+              56.01068644162416,
+              -28.140957004929735
+            ],
+            "b_lab": [
+              42.312805577128266,
+              51.7135486323898,
+              -37.215415421587174
+            ],
+            "delta_lab": [
+              0.7175796911112542,
+              -4.297137809234357,
+              -9.07445841665744
+            ],
+            "delta_e76": 10.06608710077018,
+            "delta_chroma": 1.0298486138115734,
+            "delta_hue_degrees": -9.06457910563168
+          },
+          "warm_highlight": {
+            "a_lab": [
+              81.15646058923564,
+              0.9588966824841116,
+              19.309478442630645
+            ],
+            "b_lab": [
+              78.08814496953701,
+              1.3873768483483317,
+              19.63391085178523
+            ],
+            "delta_lab": [
+              -3.068315619698623,
+              0.4284801658642201,
+              0.3244324091545856
+            ],
+            "delta_e76": 3.115030077340414,
+            "delta_chroma": 0.34959453122377937,
+            "delta_hue_degrees": -1.198994503641103
+          },
+          "cool_highlight": {
+            "a_lab": [
+              81.8811890473371,
+              -3.1873114773252054,
+              -3.939477340461317
+            ],
+            "b_lab": [
+              79.57546302521777,
+              -2.336313775477661,
+              -0.28546065217069927
+            ],
+            "delta_lab": [
+              -2.3057260221193303,
+              0.8509977018475445,
+              3.6540166882906178
+            ],
+            "delta_e76": 4.403681134679754,
+            "delta_chroma": -2.7137009218726917,
+            "delta_hue_degrees": -44.05861907828964
+          },
+          "red_shadow": {
+            "a_lab": [
+              4.488450193627301,
+              0.5026052983468365,
+              -0.9434588776820962
+            ],
+            "b_lab": [
+              1.149760908632146,
+              1.2430101799580928,
+              1.126574870214725
+            ],
+            "delta_lab": [
+              -3.338689284995155,
+              0.7404048816112563,
+              2.0700337478968214
+            ],
+            "delta_e76": 3.9975098808992326,
+            "delta_chroma": 0.6085872586931276,
+            "delta_hue_degrees": null
+          },
+          "blue_shadow": {
+            "a_lab": [
+              5.730054074811953,
+              2.0723063915013133,
+              -15.40527846579996
+            ],
+            "b_lab": [
+              3.485480225409333,
+              4.5828770052910865,
+              -17.66281779521308
+            ],
+            "delta_lab": [
+              -2.24457384940262,
+              2.510570613789773,
+              -2.2575393294131203
+            ],
+            "delta_e76": 4.054326133415255,
+            "delta_chroma": 2.7036457796860347,
+            "delta_hue_degrees": 6.8840881826245095
+          },
+          "orange": {
+            "a_lab": [
+              56.82185100946185,
+              23.552446299092868,
+              53.01715351465486
+            ],
+            "b_lab": [
+              51.74820017864998,
+              18.340966059100626,
+              51.33761532737995
+            ],
+            "delta_lab": [
+              -5.0736508308118715,
+              -5.211480239992241,
+              -1.6795381872749076
+            ],
+            "delta_e76": 7.464737608740327,
+            "delta_chroma": -3.4977236575494715,
+            "delta_hue_degrees": 4.292937232036195
+          }
+        }
+      }
+    }
+  }
+}

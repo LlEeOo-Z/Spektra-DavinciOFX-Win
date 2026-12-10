@@ -50,7 +50,7 @@ extern const size_t kPrintStockOptionCount;
 
 // The appended choice at kPrintStockOptionCount follows the selected film.
 // Explicit print choices keep their existing indices and IDs.
-const char* print_stock_for_choice(int film_index, int print_index);
+const StockOption& print_stock_for_choice(int film_index, int print_index);
 
 // Kept as the W1 wire fixture. W2 adds only the five controls whose defaults
 // reproduce this render; grain and glare stay disabled.
@@ -62,6 +62,7 @@ struct RenderSettings {
     // Linear working space at both ends of the engine. Rec.2020 avoids the
     // narrower sRGB output gamut clipping saturated print colours.
     std::string working_color_space = "ITU-R BT.2020";
+    bool desktop_srgb_scan = false;
     double exposure_compensation_ev = 0.0;
     double print_exposure = 1.0;
     bool auto_exposure = true;
