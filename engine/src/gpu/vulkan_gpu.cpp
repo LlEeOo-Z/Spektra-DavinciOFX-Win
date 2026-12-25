@@ -14,6 +14,10 @@
 #include "file_path.hpp"
 
 #include "volk.h"
+#ifdef SPK_OFX_CUDA
+#include "ofx_exchange.hpp"
+#include "vulkan_cuda.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -26,6 +30,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <future>
 #include <iomanip>
 #include <locale>
 #include <limits>
@@ -56,6 +61,27 @@ namespace {
 
 constexpr uint32_t kWorkgroup = 256;
 constexpr VkDeviceSize kMiB = 1024 * 1024;
+
+// Only split large frame transfers. All slices must finish before Vulkan
+// can consume an upload or the caller can reuse the readback buffer.
+void copy_frame_bytes(void* dst, const void* src, size_t bytes) {
+    if (bytes < 32 * kMiB) {
+        std::memcpy(dst, src, bytes);
+        return;
+    }
+    constexpr size_t chunks = 4;
+    const size_t stride = (bytes / chunks) & ~size_t(63);
+    auto copy = [=](size_t offset, size_t length) {
+        std::memcpy(static_cast<char*>(dst) + offset,
+                    static_cast<const char*>(src) + offset, length);
+    };
+    std::array<std::future<void>, chunks - 1> tasks;
+    for (size_t i = 0; i < tasks.size(); ++i)
+        tasks[i] = std::async(copy, i * stride, stride);
+    const size_t last = tasks.size() * stride;
+    copy(last, bytes - last);
+    for (auto& task : tasks) task.get();
+}
 
 template <typename Enumerate>
 bool has_extension(Enumerate enumerate, const char* name) {
@@ -156,6 +182,11 @@ constexpr KernelSpec kKernels[] = {
     {"spk_math_probe", 2, 1},
     {"spk_take_rgb", 3, kWorkgroup},
     {"spk_take_rgb_bottom_up", 3, kWorkgroup},
+#ifdef SPK_OFX_CUDA
+    {"spk_ofx_input", 4, kWorkgroup},
+    {"spk_ofx_present", 4, kWorkgroup},
+    {"spk_iir_df_lines", 7, 32},
+#endif
     {"spk_matmul3", 4, kWorkgroup},
     {"spk_stride_sample", 3, kWorkgroup},
     {"spk_affine3", 5, kWorkgroup},
@@ -229,6 +260,11 @@ public:
             std::string ignored;
             flush_batch(ignored);
             vkDeviceWaitIdle(device_);
+#ifdef SPK_OFX_CUDA
+            exchange_.reset();
+            destroy_buffer(&shared_);
+            codes_.reset();
+#endif
             if (timestamp_pool_) vkDestroyQueryPool(device_, timestamp_pool_, nullptr);
             destroy_buffer(&upload_staging_);
             destroy_buffer(&read_staging_);
@@ -268,10 +304,18 @@ public:
         const bool has_properties2 = has_extension([](uint32_t* count, VkExtensionProperties* out) {
             return vkEnumerateInstanceExtensionProperties(nullptr, count, out);
         }, properties2);
-        if (has_properties2) {
-            create.enabledExtensionCount = 1;
-            create.ppEnabledExtensionNames = &properties2;
+        std::vector<const char*> instance_extensions;
+        if (has_properties2) instance_extensions.push_back(properties2);
+#ifdef SPK_OFX_CUDA
+        for (const char* extension : {VK_KHR_EXTERNAL_MEMORY_CAPABILITIES_EXTENSION_NAME,
+                                      VK_KHR_EXTERNAL_SEMAPHORE_CAPABILITIES_EXTENSION_NAME}) {
+            if (has_properties2 && has_extension([](uint32_t* count, VkExtensionProperties* out) {
+                    return vkEnumerateInstanceExtensionProperties(nullptr, count, out);
+                }, extension)) instance_extensions.push_back(extension);
         }
+#endif
+        create.enabledExtensionCount = uint32_t(instance_extensions.size());
+        create.ppEnabledExtensionNames = instance_extensions.data();
         VkResult result = vkCreateInstance(&create, nullptr, &instance_);
         if (result != VK_SUCCESS) { error = vk_error("vkCreateInstance", result); return false; }
         // Instance-level loading only: every device function then goes through
@@ -363,11 +407,42 @@ public:
         device_create.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
         device_create.queueCreateInfoCount = 1;
         device_create.pQueueCreateInfos = &queue_create;
-        if (use_driver_budget_) {
-            device_create.enabledExtensionCount = 1;
-            device_create.ppEnabledExtensionNames = &budget_extension;
+        std::vector<const char*> device_extensions;
+        if (use_driver_budget_) device_extensions.push_back(budget_extension);
+#ifdef SPK_OFX_CUDA
+        VkPhysicalDeviceFeatures features{};
+        const char* external[] = {VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME,
+            "VK_KHR_external_memory_win32", VK_KHR_EXTERNAL_SEMAPHORE_EXTENSION_NAME,
+            "VK_KHR_external_semaphore_win32", VK_KHR_GET_MEMORY_REQUIREMENTS_2_EXTENSION_NAME,
+            VK_KHR_DEDICATED_ALLOCATION_EXTENSION_NAME};
+        interop_ = properties_.vendorID == 0x10de && instance_extensions.size() == 3 &&
+                   CudaExchange::supports(physical_);
+        for (const char* extension : external)
+            interop_ = interop_ && has_extension([this](uint32_t* count, VkExtensionProperties* out) {
+                return vkEnumerateDeviceExtensionProperties(physical_, nullptr, count, out);
+            }, extension);
+        if (interop_) {
+            features.shaderFloat64 = VK_TRUE;
+            device_create.pEnabledFeatures = &features;
+            for (const char* extension : external) device_extensions.push_back(extension);
         }
+#endif
+        device_create.enabledExtensionCount = uint32_t(device_extensions.size());
+        device_create.ppEnabledExtensionNames = device_extensions.data();
         result = vkCreateDevice(physical_, &device_create, nullptr, &device_);
+#ifdef SPK_OFX_CUDA
+        // A driver may advertise sharing but reject its feature/extension
+        // combination. Retry the normal Vulkan device for staged/CPU frames.
+        if (result != VK_SUCCESS && interop_) {
+            interop_ = false;
+            device_create.enabledExtensionCount = use_driver_budget_ ? 1u : 0u;
+            device_create.pEnabledFeatures = nullptr;
+            device_ = VK_NULL_HANDLE;
+            result = vkCreateDevice(physical_, &device_create, nullptr, &device_);
+        }
+        const char* prefetch = std::getenv("SPEKTRALAB_OFX_IIR_PREFETCH");
+        prefetch_iir_ = interop_ && (!prefetch || std::strcmp(prefetch, "0") != 0);
+#endif
         if (result != VK_SUCCESS) { error = vk_error("vkCreateDevice", result); return false; }
         vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
 
@@ -692,7 +767,7 @@ public:
             }, "Vulkan host readback", error, "", {src}) || !flush_batch(error) ||
             !mapped_range(read_staging_, bytes, false, error)) return false;
         const auto copied = timestamp_pool_ ? Clock::now() : Clock::time_point{};
-        std::memcpy(dst, read_staging_.mapped, bytes);
+        copy_frame_bytes(dst, read_staging_.mapped, bytes);
         profile_host_copy("Vulkan readback CPU copy", copied);
         transfer_timing("read", bytes, start);
         return true;
@@ -707,6 +782,10 @@ public:
             std::string detail;
             if (!check_math_mode(detail)) fused_fma_ = 1;
         }
+#ifdef SPK_OFX_CUDA
+        if (prefetch_iir_ && kernel && std::strcmp(kernel, "spk_iir_df_acc") == 0)
+            kernel = "spk_iir_df_lines";
+#endif
         const KernelSpec* spec = find_kernel(kernel);
         if (!spec) { error = std::string("Vulkan kernel not ported: ") + (kernel ? kernel : "(null)"); return false; }
         if (args.size() != spec->bindings) {
@@ -1284,7 +1363,7 @@ private:
             if (narrow) {
                 float* dst = static_cast<float*>(destination);
                 for (size_t i=0; i<bytes/sizeof(float); ++i) dst[i] = float(narrow[i]);
-            } else std::memcpy(destination, raw, bytes);
+            } else copy_frame_bytes(destination, raw, bytes);
             profile_host_copy("Vulkan upload CPU copy", copied);
             if (!mapped_range(*slice.buffer, slice.offset+bytes, true, error)) return false;
             if (!record_work([&](VkCommandBuffer command) {
@@ -1312,7 +1391,7 @@ private:
             float* dst = static_cast<float*>(upload_staging_.mapped);
             for (size_t i = 0; i < bytes / sizeof(float); ++i) dst[i] = float(narrow[i]);
         } else {
-            std::memcpy(upload_staging_.mapped, raw, bytes);
+            copy_frame_bytes(upload_staging_.mapped, raw, bytes);
         }
         profile_host_copy("Vulkan upload CPU copy", copied);
         if (!mapped_range(upload_staging_, bytes, true, error)) return false;
@@ -1448,8 +1527,15 @@ private:
     }
 
     bool create_buffer(Buffer& b, std::string& error, bool staging = false, bool readback = false,
-                       bool host_storage = false) {
+                       bool host_storage = false, bool share = false) {
         VkBufferCreateInfo create{};
+#ifdef SPK_OFX_CUDA
+        VkExternalMemoryBufferCreateInfo external{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
+        external.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+        if (share) create.pNext = &external;
+#else
+        (void)share;
+#endif
         create.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         create.size = VkDeviceSize(b.bytes);
         create.usage = staging ? (readback ? VK_BUFFER_USAGE_TRANSFER_DST_BIT : VK_BUFFER_USAGE_TRANSFER_SRC_BIT)
@@ -1490,6 +1576,13 @@ private:
         VkMemoryAllocateInfo allocate_info{};
         allocate_info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
         allocate_info.allocationSize = requirements.size;
+#ifdef SPK_OFX_CUDA
+        VkMemoryDedicatedAllocateInfo dedicated{VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
+        dedicated.buffer = b.handle;
+        VkExportMemoryAllocateInfo exported{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO, &dedicated};
+        exported.handleTypes = external.handleTypes;
+        if (share) allocate_info.pNext = &exported;
+#endif
         allocate_info.memoryTypeIndex = memory_index;
         b.memory_type = memory_index;
         b.memory_flags = memory_properties_.memoryTypes[memory_index].propertyFlags;
@@ -1660,6 +1753,61 @@ private:
     std::vector<Buffer*> buffers_;
     PoolAudit audit_;
     size_t frame_high_water_ = 0;
+#ifdef SPK_OFX_CUDA
+    bool interop_ = false;
+    bool prefetch_iir_ = false;
+    CudaExchange exchange_;
+    Buffer shared_;
+    BufferRef codes_;
+
+    void reset_exchange() noexcept {
+        vkQueueWaitIdle(queue_);
+        exchange_.reset();
+        destroy_buffer(&shared_);
+    }
+public:
+    Buffer* acquire(const ofx::DeviceFrame& frame, std::string& error) {
+        const auto bytes = size_t(frame.width) * frame.height * 16;
+        if (!interop_ || bytes > storage_range_limit_) {
+            error = "Win32 external buffer unsupported or over device range";
+            return nullptr;
+        }
+        std::lock_guard<std::mutex> lock(dispatch_mutex_);
+        if (!flush_batch(error)) return nullptr;
+        if (!exchange_.current() || shared_.bytes != bytes || !shared_.handle) {
+            reset_exchange();
+            shared_.bytes = bytes;
+            {
+                std::lock_guard<std::mutex> memory_lock(buffers_mutex_);
+                if (!create_buffer(shared_, error, false, false, false, true)) return nullptr;
+            }
+            if (!exchange_.bind(physical_, device_, queue_, queue_family_, shared_.handle,
+                                shared_.memory, shared_.allocation_bytes, error)) return nullptr;
+        }
+        return exchange_.acquire(frame, error) ? &shared_ : nullptr;
+    }
+    bool present(const ofx::DeviceFrame& frame, std::string& error) {
+        std::lock_guard<std::mutex> lock(dispatch_mutex_);
+        return flush_batch(error) && exchange_.release(frame, error);
+    }
+    void abort_transfer(const ofx::DeviceFrame& frame) noexcept {
+        std::lock_guard<std::mutex> lock(dispatch_mutex_);
+        std::string ignored;
+        flush_batch(ignored);
+        if (exchange_.current()) cuStreamSynchronize(static_cast<CUstream>(frame.stream));
+        reset_exchange();
+    }
+    Buffer* code_table(std::string& error) {
+        if (!codes_) {
+            // Vulkan float division may be approximate. Use the exact host
+            // RGBA16 normalization for every possible legacy code instead.
+            std::vector<float> values(65536);
+            for (size_t i = 0; i < values.size(); ++i) values[i] = float(i) / 65535.0f;
+            codes_ = upload_persistent(values.data(), values.size() * sizeof(float), error);
+        }
+        return codes_.get();
+    }
+#endif
 };
 
 }  // namespace
@@ -1669,6 +1817,21 @@ Gpu* Gpu::create_vulkan(const std::string& shader_dir, std::string& error) {
     if (!gpu->initialize(error)) return nullptr;
     return gpu.release();
 }
+
+#ifdef SPK_OFX_CUDA
+Buffer* acquire_ofx(Gpu* gpu, const ofx::DeviceFrame& frame, std::string& error) {
+    return static_cast<VulkanGpu*>(gpu)->acquire(frame, error);
+}
+Buffer* ofx_code_table(Gpu* gpu, std::string& error) {
+    return static_cast<VulkanGpu*>(gpu)->code_table(error);
+}
+bool release_ofx(Gpu* gpu, const ofx::DeviceFrame& frame, std::string& error) {
+    return static_cast<VulkanGpu*>(gpu)->present(frame, error);
+}
+void abort_ofx(Gpu* gpu, const ofx::DeviceFrame& frame) noexcept {
+    static_cast<VulkanGpu*>(gpu)->abort_transfer(frame);
+}
+#endif
 
 void Gpu::release_texture_static(void* pixels) { release_host_result(pixels); }
 void Gpu::release_host_result_static(void* pixels) { release_host_result(pixels); }

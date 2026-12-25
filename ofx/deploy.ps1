@@ -1,58 +1,152 @@
 [CmdletBinding()]
 param(
     [string]$Source = "",
-    [string]$DestinationRoot = ""
+    [string]$DestinationRoot = "",
+    [switch]$VerifyOnly,
+    [switch]$VerifyInstalled
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
+$bundle = 'SpektraLab.ofx.bundle'
+$binary = 'Contents/Win64/SpektraLab.ofx'
+$resources = 'Contents/Resources/engine'
+$packaged = $MyInvocation.MyCommand.Name -eq 'Install.ps1'
+if ($packaged) {
+    if ($Source) { throw 'Install.ps1 uses only the bundle beside the manifest.' }
+    $Source = Join-Path $PSScriptRoot $bundle
+    $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'BundleSHA256.json') -Encoding UTF8 -Raw | ConvertFrom-Json
+} elseif (!$Source) {
+    $Source = Join-Path $PSScriptRoot "build\bundle\$bundle"
+}
 
-# Resolve paths after parameter binding. Windows PowerShell 5 can evaluate
-# parameter defaults before script and environment variables are available.
-if ([string]::IsNullOrWhiteSpace($Source)) {
-    $scriptDirectory = Split-Path -Parent $MyInvocation.MyCommand.Definition
-    if ([string]::IsNullOrWhiteSpace($scriptDirectory)) {
-        throw "Cannot determine the deployment script directory."
+function Get-PlainDirectory([string]$Path) {
+    $dir = Get-Item -Force -LiteralPath $Path
+    if (!$dir.PSIsContainer -or $dir.PSProvider.Name -ne 'FileSystem') {
+        throw "Expected a local directory: $Path"
     }
-    $Source = Join-Path $scriptDirectory "build\bundle\SpektraLab.ofx.bundle"
-}
-if ([string]::IsNullOrWhiteSpace($DestinationRoot)) {
-    $programFiles = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)
-    if ([string]::IsNullOrWhiteSpace($programFiles)) {
-        throw "Cannot locate Program Files; pass -DestinationRoot explicitly."
+    for ($node = $dir; $node; $node = $node.Parent) {
+        if ($node.LinkType -in @('Junction','SymbolicLink')) {
+            throw "Refusing a link or junction: $($node.FullName)"
+        }
     }
-    $DestinationRoot = Join-Path $programFiles "Common Files\OFX\Plugins"
+    return $dir.FullName
 }
 
-# This script deliberately does not self-elevate. Run it from an Administrator
-# PowerShell after reviewing the source and destination above.
-$principal = New-Object Security.Principal.WindowsPrincipal(
-    [Security.Principal.WindowsIdentity]::GetCurrent())
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    throw "Run this script from an Administrator PowerShell."
-}
-if (Get-Process -Name Resolve -ErrorAction SilentlyContinue) {
-    throw "Fully close DaVinci Resolve before deploying the plugin."
-}
-if (-not (Test-Path -LiteralPath $Source -PathType Container)) {
-    throw "OFX bundle not found: $Source. Build the ofx/ Release target first."
-}
-if (-not (Test-Path -LiteralPath $DestinationRoot -PathType Container)) {
-    throw "Resolve OFX directory not found: $DestinationRoot"
+function Get-BundleFiles([string]$Directory) {
+    foreach ($entry in Get-ChildItem -LiteralPath $Directory -Force) {
+        if ($entry.LinkType -in @('Junction','SymbolicLink')) {
+            throw "Unexpected link in bundle: $($entry.FullName)"
+        }
+        if ($entry.PSIsContainer) { Get-BundleFiles $entry.FullName }
+        else { $entry }
+    }
 }
 
-Copy-Item -LiteralPath $Source -Destination $DestinationRoot -Recurse -Force
-$binary = Join-Path $DestinationRoot "SpektraLab.ofx.bundle\Contents\Win64\SpektraLab.ofx"
-$resources = Join-Path $DestinationRoot "SpektraLab.ofx.bundle\Contents\Resources\engine\profiles"
-if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) {
-    throw "Deployed OFX binary not found: $binary"
+function Get-BundleHashes([string]$Directory) {
+    $root = Get-PlainDirectory $Directory
+    $hashes = @{}
+    foreach ($file in Get-BundleFiles $root) {
+        $relative = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
+        if ($relative -ne $binary -and !$relative.StartsWith("$resources/")) {
+            throw "Unexpected bundle file: $relative"
+        }
+        $hashes.Add($relative, (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash)
+    }
+    return $hashes
 }
-if (-not (Test-Path -LiteralPath $resources -PathType Container)) {
-    throw "Deployed engine resources not found: $resources"
+
+function Assert-Bundle([string]$Directory, [hashtable]$Expected) {
+    $actual = Get-BundleHashes $Directory
+    foreach ($key in $Expected.Keys) {
+        if ($actual[$key] -ne $Expected[$key]) { throw "Missing or changed file: $key" }
+    }
+    if ($actual.Count -ne $Expected.Count) { throw "Extra files in $Directory" }
 }
-$sourceBinary = Join-Path $Source "Contents\Win64\SpektraLab.ofx"
-if ((Get-FileHash -LiteralPath $sourceBinary -Algorithm SHA256).Hash -ne
-    (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash) {
-    throw "Deployed OFX binary does not match the source bundle."
+
+$Source = Get-PlainDirectory $Source
+$expected = @{}
+if ($packaged) {
+    foreach ($entry in $manifest.files) {
+        $expected.Add($entry.path, $entry.sha256)
+    }
+    Assert-Bundle $Source $expected
+} else {
+    $expected = Get-BundleHashes $Source
 }
-Get-Item -LiteralPath $binary | Select-Object FullName, Length, LastWriteTime
-Write-Host "Deployment complete. Fully restart Resolve, then add SpektraLab Film."
+$required = @($binary, "$resources/spektrafilm_constants.bin", "$resources/profiles/kodak_portra_400.json",
+              "$resources/profiles/kodak_portra_endura.json", "$resources/vulkan/spk_iir_df_acc.spv",
+              "$resources/vulkan/spk_cctf_decode.spv", "$resources/vulkan/spk_cctf_encode_matrix.spv")
+if ($packaged -and $manifest.cuda) {
+    $required += @("$resources/vulkan/spk_ofx_input.spv", "$resources/vulkan/spk_ofx_present.spv",
+                   "$resources/vulkan/spk_iir_df_lines.spv")
+}
+foreach ($key in $required) {
+    if (!$expected.ContainsKey($key)) { throw "Incomplete bundle: $key" }
+}
+Write-Host "Verified $($expected.Count) source files. OFX SHA256 $($expected[$binary])"
+if ($VerifyOnly -and !$VerifyInstalled) { return }
+
+# In the ZIP the default is the system-wide OFX directory. A private,
+# explicitly named test destination needs only write access to that folder.
+if (![Environment]::Is64BitProcess) { throw 'Use 64-bit PowerShell.' }
+$common = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonProgramFiles)
+if (!$common) { throw 'Cannot locate Windows Common Files.' }
+$standard = Join-Path $common 'OFX\Plugins'
+if (!$DestinationRoot) { $DestinationRoot = $standard }
+$DestinationRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DestinationRoot)
+if ($VerifyInstalled) {
+    Assert-Bundle (Join-Path $DestinationRoot $bundle) $expected
+    Write-Host "Installed files match the source."
+    return
+}
+
+if (Get-Process -Name Resolve -ErrorAction SilentlyContinue) { throw 'Close DaVinci Resolve completely first.' }
+if ($DestinationRoot.TrimEnd('\') -eq $standard) {
+    $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Run the installer from an Administrator PowerShell.'
+    }
+    [void][IO.Directory]::CreateDirectory($standard)
+}
+
+$plugins = Get-PlainDirectory $DestinationRoot
+$parent = Split-Path -Parent $plugins
+if (!$parent -or $plugins.StartsWith("$Source\", [StringComparison]::OrdinalIgnoreCase) -or $plugins -eq $Source) {
+    throw "Invalid destination: $plugins"
+}
+$target = Join-Path $plugins $bundle
+if ($Source -eq $target -or $Source.StartsWith("$target\", [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'The source must be outside the installed bundle.'
+}
+if (Test-Path -LiteralPath $target) { [void](Get-PlainDirectory $target) }
+$stage = Join-Path $parent ('SpektraLab-install-' + [guid]::NewGuid().ToString('N'))
+$staged = Join-Path $stage $bundle
+$backup = $null
+New-Item -ItemType Directory -Path $stage -ErrorAction Stop | Out-Null
+Copy-Item -LiteralPath $Source -Destination $staged -Recurse
+Assert-Bundle $staged $expected
+if (Get-Process -Name Resolve -ErrorAction SilentlyContinue) { throw 'Resolve was started during installation.' }
+if (Test-Path -LiteralPath $target) {
+    if ((Get-PlainDirectory $target) -ne $target) { throw 'Unexpected target directory.' }
+    $backup = Join-Path $parent ('SpektraLab-backup-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    New-Item -ItemType Directory -Path $backup -ErrorAction Stop | Out-Null
+    $previous = Join-Path $backup $bundle
+    [IO.Directory]::Move($target, $previous)
+    Write-Host "Previous bundle: $previous"
+}
+try {
+    [IO.Directory]::Move($staged, $target)
+    try {
+        Assert-Bundle $target $expected
+    } catch {
+        [IO.Directory]::Move($target, $staged)
+        throw
+    }
+} catch {
+    if ($backup -and !(Test-Path -LiteralPath $target)) { [IO.Directory]::Move($previous, $target) }
+    throw
+}
+# The directory is empty. Never recursively delete a staging or backup tree.
+[IO.Directory]::Delete($stage, $false)
+Write-Host "Installed and verified $target"
+Write-Host 'Open Resolve and search for SpektraLab.'

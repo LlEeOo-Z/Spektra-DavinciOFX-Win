@@ -49,7 +49,7 @@ int main(int argc,char** argv) try {
         for(uint32_t c=0;c<3;++c) input[(size_t(y)*w+x)*4+c]=patch>=53&&c!=patch%3?value*0.03f:value;
         input[(size_t(y)*w+x)*4+3]=float((x+y)%13)/7;
     }
-    Renderer renderer; RenderSettings settings; settings.auto_exposure=false;settings.halation_active=false;
+    Renderer renderer; RenderSettings settings; settings.halation_active=false;
     RenderStats stats;
     auto old=pixels(renderer.render_view(input.data(),w,h,0,argv[1],settings,&stats));
     settings.float_output=std::getenv("SPK_HEADROOM_EXPECT_LEGACY")==nullptr;

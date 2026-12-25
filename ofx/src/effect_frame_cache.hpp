@@ -1,6 +1,9 @@
 #pragma once
 
 #include "engine_bridge.hpp"
+#ifdef SPK_OFX_CUDA
+#include "cuda_adapter.hpp"
+#endif
 #include <array>
 #include <mutex>
 
@@ -8,9 +11,13 @@ namespace spektralab { namespace ofx {
 
 struct EffectFrame {
     Renderer renderer;
+#ifdef SPK_OFX_CUDA
+    CudaAdapter cuda;
+#endif
     std::vector<float> input;
     std::vector<const float*> input_rows;
     std::vector<uint64_t> row_hashes;
+    PackedInputKey input_key;
     std::vector<float*> output_rows;
 };
 

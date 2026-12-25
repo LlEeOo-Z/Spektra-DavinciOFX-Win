@@ -30,8 +30,8 @@ integration. Check the relevant host before changing a shared engine field.
 ### 0.1 Windows Resolve and Vulkan
 
 ```text
-Resolve float RGBA → OFX rows → Vulkan upload → shared C++ pipeline
-→ Vulkan readback → OFX float RGBA output
+Resolve CUDA RGBA → shared device buffer → Vulkan pipeline → shared buffer → CUDA RGBA
+Resolve host RGBA → Vulkan upload → same pipeline → readback → host RGBA
 ```
 
 The plug-in statically links the engine. Core colour setup, profiles and film
@@ -44,14 +44,24 @@ MSL separately.
 The bridge distinguishes changes that affect the negative from those that only
 reprint it. It supports the live preview and full-resolution render tiers, and
 copies the original alpha back into the host output. Vulkan records command
-batches and synchronizes when a consumer needs their results. The time for one
-OFX call includes staging and readback. Resolve decoding, timeline processing
-and output encoding contribute separately to export time.
+batches and synchronizes when a consumer needs their results. With the optional
+Windows driver SDK, the adapter checks device UUIDs and Win32 export support.
+It copies on the host's CUDA stream and exchanges queue ownership using
+external semaphores. One full-frame buffer serves both directions. The next
+acquire waits for the previous output event even if the stream changes.
+Without a stream the adapter waits for completion before returning. Incompatible
+CUDA frames use pinned host memory. The host keeps ownership of its images.
+
+For the same frame time the device adapter compares every RGB bit before
+reusing a negative. Alpha always comes from the current frame. A prefetch
+variant of the IIR kernel reads ahead without reordering the recurrence.
+Callback time includes host staging when used, but can exclude completion of
+an asynchronous device copy. Measure delivery separately from callbacks.
 
 For reductions of 2× to 7× along both axes, Vulkan's tier downscale stores only
 the vertically filtered rows needed by bilinear sampling. The final pass
 evaluates the horizontal filter at the sampled columns and interpolates them.
-This applies to the preview and automatic exposure meter. Full-resolution
+OFX 0.25 uses this for preview and disables the engine meter. Windows Vulkan mode 5 handles DaVinci Intermediate at both boundaries. The grading scan bypasses CAM16 and uses float32. Full-resolution
 film and print processing still run at the original resolution.
 
 The [OFX guide](ofx/README.md) gives the clean-build commands. See

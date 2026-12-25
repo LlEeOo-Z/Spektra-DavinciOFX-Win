@@ -1,0 +1,33 @@
+# SpektraLab Film OFX 0.25 · Windows x64 候选版
+
+0.25 移除了逐帧测光和测光锁定。胶片曝光默认 0 EV。前置曝光改变底片落在曲线上的位置，反差会随之变化。要调整成片亮度和影调，请在插件后、输出变换前调色。旧工程若用过自动或锁定曝光，请先备份工程，用副本核对画面。需要原效果时保留旧插件与原工程。
+
+## 安装与回退
+
+1. 完整解压 ZIP，保留同目录的清单、脚本和插件文件夹。关闭 Resolve。
+2. 右键 **Install.cmd**，选择「以管理员身份运行」。脚本校验所有文件，在插件扫描目录外暂存和备份，再整体替换。记下窗口中显示的旧版备份路径。
+3. 打开 Resolve，搜索 **SpektraLab**。先在工程副本里验证。渲染一帧后点「检查输入／CST 接线」，查看版本和最近一次成功渲染的传输方式。
+
+在解压目录运行以下命令，可分别只检查安装包、核对已安装文件。两条命令均不安装、不重启。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -VerifyOnly
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -VerifyInstalled
+```
+
+回退时关闭 Resolve，把当前的 `SpektraLab.ofx.bundle` 移到扫描目录外，再将备份中的同名目录放回 `C:\Program Files\Common Files\OFX\Plugins`。扫描目录内只留一个版本。
+
+## 如何确认加速
+
+- 要求 Windows x64、支持 Vulkan 的 GPU 和驱动，以及 Microsoft Visual C++ v14 x64 运行库。安装插件无需 CUDA Toolkit。
+- Resolve 提供 CUDA 图像且同一块 NVIDIA 显卡允许共享时，插件优先在显存中传输。不能共享时经主存中转。宿主提供主存图像时继续使用 Vulkan 渲染。
+- 排查问题可在启动 Resolve 的 PowerShell 进程里先设置 `$env:SPEKTRALAB_OFX_CUDA='0'` 禁用直传。宿主仍提供 CUDA 帧时会中转。单独设置 `$env:SPEKTRALAB_OFX_IIR_PREFETCH='0'` 可关闭滤波预取。关闭这个终端，正常启动 Resolve 即可恢复默认环境。
+- 本机实测覆盖 RTX 5070 Laptop、Resolve Studio 21.1 的独立测试工程。其他显卡、主机和项目速度需实测。
+
+## 色彩与接线
+
+只有实际节点信号为 DaVinci Wide Gamut / DaVinci Intermediate 时，才可选同名输入／输出空间直接接入。手动 YRGB 可用素材 CST → DWG/Intermediate → SpektraLab → 调色 → 输出 CST。由 RCM 管理输出时避免重复变换。Fusion 可能使用线性光，不能只看时间线名称。
+
+「调色优先」跳过扫描末端的 CAM16 色域和亮度压缩。选择它或 DWG 都强制输出 32 位浮点。胶片和相纸曲线仍生效，已经饱和的细节无法还原。默认仍为 Rec.2020 Linear 和跟随工作空间。
+
+源码快照和许可在包内。不要把测试用的 SpektraLabTest 或探针放进系统插件目录。

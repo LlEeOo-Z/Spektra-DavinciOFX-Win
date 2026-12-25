@@ -1,0 +1,58 @@
+{
+  "resolve_version": "21.1.0.17",
+  "ofx_version": "0.22",
+  "ofx_sha256": "E64ADAADC56F3952E0B301E065D73A974EA49EEDF32B6E2E3586AE673C2FDCB8",
+  "color_management": "davinciYRGB",
+  "linear_ofx_workspace": "Rec.2020 Linear",
+  "deliver_format": "RGBFloatZIP EXR",
+  "desktop_app": "SpektraLab Windows 2.0.0-alpha.3",
+  "desktop_host_sha256": "bc81acc3d1e0e9a96839baa3d16c470486a833db603d624f82cd96103f3f987a",
+  "desktop_input": "untagged float32 TIFF, Linear ProPhoto RGB",
+  "desktop_output": "sRGB TIFF16",
+  "rec2020_to_prophoto_cat02": [
+    [0.8339687380513117, 0.053883837011742965, 0.11232656022285853],
+    [0.052151621098455773, 0.936080856839694, 0.011726741029772048],
+    [-0.0019888424263025577, 0.022909922354095565, 0.9793532296956373]
+  ],
+  "controls": {
+    "auto_exposure": 0,
+    "exposure_locked": 0,
+    "exposure_compensation_ev": 0,
+    "print_exposure": 1,
+    "y_filter_shift": 0,
+    "m_filter_shift": 0,
+    "halation_active": 0,
+    "output_precision": 1,
+    "working_color_space": 0
+  },
+  "stocks": {
+    "A": {"film_stock": 1, "film_id": "fujifilm_pro_400h", "matched_paper_id": "fujifilm_crystal_archive_typeii"},
+    "B": {"film_stock": 15, "film_id": "kodak_vision3_500t", "matched_paper_id": "kodak_2383"},
+    "C": {"film_stock": 6, "film_id": "kodak_portra_400", "matched_paper_id": "kodak_portra_endura"}
+  },
+  "cases": {
+    "working-fixed": {"scan_gamut": 0, "print_stock": 5},
+    "srgb-fixed": {"scan_gamut": 1, "print_stock": 5},
+    "srgb-matched": {"scan_gamut": 1, "print_stock": 8}
+  },
+  "shots": {
+    "ginkgo-open": {
+      "source_space": "Rec.2100 HLG",
+      "timeline_frame": 108008,
+      "size": [540, 960],
+      "regions": {"skin": [387, 744, 42, 38], "sky": [407, 48, 70, 50], "ginkgo_foliage": [35, 310, 35, 38], "sunlit_paving": [53, 666, 47, 36]}
+    },
+    "ginkgo-tail": {
+      "source_space": "Rec.2100 HLG",
+      "timeline_frame": 108460,
+      "size": [540, 960],
+      "regions": {"skin": [395, 738, 40, 42], "sky": [410, 49, 64, 52], "ginkgo_foliage": [34, 300, 36, 42], "sunlit_paving": [51, 666, 47, 36]}
+    },
+    "blue-composite": {
+      "source_space": "Rec.709 (Scene)",
+      "capture_exr_frame_suffix": "00000578",
+      "size": [960, 540],
+      "regions": {"saturated_blue": [312, 185, 45, 30], "green_light": [60, 369, 25, 28], "portrait_detail": [428, 324, 17, 20], "bright_panel": [923, 204, 20, 28]}
+    }
+  }
+}

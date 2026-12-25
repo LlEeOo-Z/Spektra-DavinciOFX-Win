@@ -56,10 +56,11 @@ std::vector<float> make_input(uint32_t width, uint32_t height) {
     return input;
 }
 
-std::string params_json(bool auto_exposure) {
+std::string params_json() {
     return std::string(R"json({
   "film_stock": "kodak_portra_400",
   "print_stock": "kodak_portra_endura",
+  "auto_exposure": false,
   "exposure_compensation_ev": 0,
   "print_exposure": 1,
   "preview_long_edge": 960,
@@ -72,7 +73,7 @@ std::string params_json(bool auto_exposure) {
   "grain_sublayers_active": false,
   "glare_active": false
 }
-)json").insert(2, "\"auto_exposure\": " + std::string(auto_exposure ? "true," : "false,"));
+)json");
 }
 
 uint64_t result_hash(const spk_result& result) {
@@ -94,8 +95,7 @@ struct Sample {
 };
 
 Sample render_one(spk_engine* engine, spk_session*& session,
-                  const std::vector<float>& pixels, uint32_t width, uint32_t height,
-                  bool auto_exposure) {
+                  const std::vector<float>& pixels, uint32_t width, uint32_t height) {
     spk_image image{};
     image.data = pixels.data();
     image.width = width;
@@ -108,7 +108,7 @@ Sample render_one(spk_engine* engine, spk_session*& session,
         if (spk_replace_frame(session, &image, &open_reply.value) != SPK_OK)
             throw std::runtime_error(error_message(engine, "spk_replace_frame"));
     } else {
-        const std::string params = params_json(auto_exposure);
+        const std::string params = params_json();
         session = spk_open(engine, &image, params.c_str(), &open_reply.value);
     }
     sample.open_ms = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
@@ -131,7 +131,7 @@ struct ArmResult {
 };
 
 ArmResult run_arm_with_resources(const std::string& resources, int workers, int frames_per_worker,
-                                 uint32_t width, uint32_t height, bool auto_exposure) {
+                                 uint32_t width, uint32_t height) {
     ArmResult arm;
     arm.workers = workers;
     arm.samples.resize(size_t(workers) * frames_per_worker);
@@ -150,8 +150,7 @@ ArmResult run_arm_with_resources(const std::string& resources, int workers, int 
                 if (!engine.value) throw std::runtime_error(error_message(nullptr, "spk_engine_create"));
                 std::vector<float> input = make_input(width, height);
                 SessionGuard session;
-                render_one(engine.value, session.value, input, width, height,
-                           auto_exposure);  // warm-up
+                render_one(engine.value, session.value, input, width, height);  // warm-up
                 ++ready;
                 while (!start.load(std::memory_order_acquire)) std::this_thread::yield();
                 if (failed.load()) return;
@@ -159,7 +158,7 @@ ArmResult run_arm_with_resources(const std::string& resources, int workers, int 
                     const int index = worker * frames_per_worker + frame;
                     input[0] = 0.03f + 0.00001f * index;
                     arm.samples[index] = render_one(
-                        engine.value, session.value, input, width, height, auto_exposure);
+                        engine.value, session.value, input, width, height);
                 }
                 const char* report = spk_memory_report(engine.value);
                 arm.memory_reports[worker] = report ? report : "";
@@ -210,19 +209,17 @@ int main(int argc, char** argv) {
         const uint32_t height = argc == 6 ? uint32_t(std::stoul(argv[3])) : 1080;
         const int frames = argc == 6 ? std::stoi(argv[4]) : 3;
         const int max_workers = argc == 6 ? std::stoi(argv[5]) : 2;
-        const char* manual = std::getenv("SPEKTRALAB_PROBE_MANUAL_EXPOSURE");
-        const bool auto_exposure = !manual || std::string(manual) == "0";
         if (width < 2 || height < 2 || frames < 1 || max_workers < 1 || max_workers > 4)
             throw std::runtime_error("invalid dimensions, frame count or worker count");
-        std::cout << width << 'x' << height << ", auto_exposure=" << auto_exposure
+        std::cout << width << 'x' << height << ", manual EV=0"
                   << ", warm-up excluded, identical frame set per arm\n";
         const ArmResult baseline = run_arm_with_resources(
-            argv[1], 1, frames * max_workers, width, height, auto_exposure);
+            argv[1], 1, frames * max_workers, width, height);
         print_arm(baseline);
         ArmResult previous = baseline;
         for (int workers = 2; workers <= max_workers; ++workers) {
             const ArmResult parallel = run_arm_with_resources(
-                argv[1], workers, frames, width, height, auto_exposure);
+                argv[1], workers, frames, width, height);
             print_arm(parallel);
             if (parallel.samples.size() != baseline.samples.size())
                 throw std::runtime_error("arm frame counts differ");

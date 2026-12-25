@@ -1,9 +1,16 @@
 #version 450
+#ifdef SPK_IIR_PREFETCH
+#extension GL_EXT_control_flow_attributes : require
+#endif
 
 // Direct port of blur.metal's Young & van Vliet recurrence. Each invocation
 // owns one complete line/channel; the forward float32 plane is read again by
 // the backward sweep. Bindings 0 and 6 may alias for the second separable pass.
+#ifdef SPK_IIR_PREFETCH
+layout(local_size_x = 32) in;
+#else
 layout(local_size_x = 256) in;
+#endif
 // vulkan_gpu.cpp sets this from the device's measured fma behaviour.
 layout(constant_id = 0) const bool SPK_FUSED_FMA = true;
 layout(set = 0, binding = 0, std430) readonly buffer Input { float value[]; } image_data;
@@ -76,6 +83,31 @@ vec2 df_mul_f(vec2 a, float b) {
     return quick_two_sum(p.x, lo);
 }
 
+#ifdef SPK_IIR_PREFETCH
+// Keep coefficient products and sums in reference order. Loading a
+// short run before the recurrence hides memory latency on long rows.
+struct Recurrence {
+    vec2 B, B1, B2, B3;
+    vec2 last, previous, oldest;
+};
+
+float advance(inout Recurrence state, float x) {
+    vec2 v = df_mul_f(state.B, x);
+    v = df_add(v, df_mul(state.B1, state.last));
+    v = df_add(v, df_mul(state.B2, state.previous));
+    v = df_add(v, df_mul(state.B3, state.oldest));
+    state.oldest = state.previous;
+    state.previous = state.last;
+    state.last = v;
+    return v.x;
+}
+
+float mix_output(uint index, uint channel, uint accumulate, float v) {
+    precise float mixed = accumulator.value[index] + mix_weights.value[channel] * v;
+    return accumulate != 0u ? mixed : v;
+}
+#endif
+
 void main() {
     uint t = spk_global_index();
     uint height = meta.value[0], width = meta.value[1];
@@ -98,6 +130,40 @@ void main() {
         }
         return;
     }
+#ifdef SPK_IIR_PREFETCH
+    const uint chunk = 16u;
+    float samples[chunk];
+    vec2 first = vec2(image_data.value[base], 0.0);
+    Recurrence state = Recurrence(B, B1, B2, B3, first, first, first);
+    uint i = 0;
+    for (; i + chunk <= length; i += chunk) {
+        [[unroll]] for (uint k = 0; k < chunk; ++k)
+            samples[k] = image_data.value[base + (i + k) * stride];
+        [[unroll]] for (uint k = 0; k < chunk; ++k)
+            output_data.value[base + (i + k) * stride] = advance(state, samples[k]);
+    }
+    for (; i < length; ++i) {
+        uint index = base + i * stride;
+        output_data.value[index] = advance(state, image_data.value[index]);
+    }
+    // The backward filter starts from the rounded high word of the last pixel.
+    vec2 last = vec2(state.last.x, 0.0);
+    state = Recurrence(B, B1, B2, B3, last, last, last);
+    for (; i >= chunk; i -= chunk) {
+        [[unroll]] for (uint k = 0; k < chunk; ++k)
+            samples[k] = output_data.value[base + (i - 1u - k) * stride];
+        [[unroll]] for (uint k = 0; k < chunk; ++k) {
+            uint index = base + (i - 1u - k) * stride;
+            float v = advance(state, samples[k]);
+            output_data.value[index] = mix_output(index, channel, accumulate, v);
+        }
+    }
+    while (i > 0u) {
+        uint index = base + (--i) * stride;
+        float v = advance(state, output_data.value[index]);
+        output_data.value[index] = mix_output(index, channel, accumulate, v);
+    }
+#else
     float x0 = image_data.value[base];
     vec2 w1 = vec2(x0, 0.0), w2 = w1, w3 = w1;
     for (uint i = 0u; i < length; ++i) {
@@ -120,4 +186,5 @@ void main() {
         output_data.value[index] = accumulate != 0u ? mixed : v.x;
         y3 = y2; y2 = y1; y1 = v;
     }
+#endif
 }

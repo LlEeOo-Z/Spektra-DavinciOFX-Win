@@ -46,6 +46,9 @@ uint32_t cctf_mode_for(const std::string& cs) {
     if (cs == "ProPhoto RGB") return 1;
     if (cs == "Adobe RGB (1998)") return 2;
     if (cs == "ITU-R BT.709" || cs == "ITU-R BT.2020") return 3;
+#ifdef _WIN32
+    if (cs == "DaVinci Wide Gamut") return 5; // DaVinci Intermediate (Vulkan)
+#endif
     return 4;
 }
 
@@ -484,7 +487,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
     } else {
     if (!params_.io.scan_film) node_count_ += 3;                         // the printing stage
     node_count_ += contrast_mask_wanted() ? 1 : 0;                       // RFC-024 analysis
-    node_count_ += 5;                                                    // scan..gamut_compress
+    node_count_ += 4 + (og.algorithm != "off");                         // scan..gamut_compress
     node_count_ += params_.print_render.edr_enabled && !params_.io.scan_film ? 1 : 0;
     node_count_ += params_.scanner.lens_blur > 0.0 ? 1 : 0;              // scanner_blur
     node_count_ += (params_.scanner.unsharp_mask[0] > 0.0 &&

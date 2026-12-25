@@ -94,7 +94,7 @@ def prepare(output, photo):
     (output / "inputs.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
 
-def read_frame(path, space):
+def read_frame(path, space, *, require_float32=False):
     if path.suffix.lower() == ".exr":
         with OpenEXR.File(str(path)) as frame:
             groups = frame.channels()
@@ -107,6 +107,8 @@ def read_frame(path, space):
         raise ValueError(f"{path}: use EXR or TIFF to preserve output precision")
     if rgb.ndim != 3 or rgb.shape[-1] not in (3, 4):
         raise ValueError(f"{path}: RGB image required")
+    if require_float32 and rgb.dtype != np.float32:
+        raise ValueError(f"{path}: RGB float32 required, got {rgb.dtype}")
     code_max = np.iinfo(rgb.dtype).max if np.issubdtype(rgb.dtype, np.unsignedinteger) else 1
     rgb = rgb[:, :, :3].astype(np.float64) / code_max
     if not np.isfinite(rgb).all():

@@ -2088,6 +2088,8 @@ namespace OFX {
 
       // kOfxImageEffectPropRenderQualityDraft appeared in OFX 1.4
       args.renderQualityDraft = inArgs.propGetInt(kOfxImageEffectPropRenderQualityDraft, false) != 0;
+      args.cudaEnabled = inArgs.propGetInt("OfxImageEffectPropCudaEnabled", false) != 0;
+      args.cudaStream = args.cudaEnabled ? inArgs.propGetPointer("OfxImageEffectPropCudaStream", false) : 0;
 
       args.fieldToRender = eFieldNone;
       std::string str = inArgs.propGetString(kOfxImageEffectPropFieldToRender);

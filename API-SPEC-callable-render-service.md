@@ -1,5 +1,13 @@
 # API Spec — Callable Render Service (implementation reference)
 
+Windows OFX 0.25 adds a print mapping field and a working space in §23.
+
+The Windows 0.24 OFX adapter adds a private, statically linked transfer
+interface in [spk_ofx_transfer.hpp](engine/include/spektrafilm/spk_ofx_transfer.hpp).
+It accepts host-owned CUDA images and a stream for the existing Vulkan
+pipeline. The public C ABI, service schema, parameter names and wire formats
+are unchanged. Keep device pointers out of public CPU image calls.
+
 | | |
 |---|---|
 | **Status** | Reference for implementation. Not a rewrite of the engine — see `PRD-callable-render-api.md` for product rationale, this doc for exact call sequences. |
@@ -1271,3 +1279,21 @@ retains a cached negative. The OFX `scan_gamut` Choice uses index 0 for the empt
 value and index 1 for `sRGB`. The latter applies the Rec.709/sRGB gamut during
 scanning while the plug-in continues to receive and return the selected Linear
 working space.
+
+## 23. Manual OFX and grading output (Windows 0.25)
+
+OFX always opens with `auto_exposure=false`. Metering and saved lock controls
+are retired. The underlying engine retains them for other clients.
+`exposure_compensation_ev` remains a manual film exposure in stops.
+
+Windows adds `output_gamut_compression` at `io.output_gamut_compress.algorithm`
+(string, PRINT, non-live, default `cam16ucs`, alternative `off`). Reject other
+values. Changing this field rebuilds the print setup and retains the negative.
+OFX scan choices 0 and 1 retain CAM16. Choice 2 follows the output primaries
+and disables CAM16 gamut and lightness mapping.
+
+Working space 2 sets both colour spaces to `DaVinci Wide Gamut` and enables
+both transfer flags. Vulkan mode 5 decodes DaVinci Intermediate before the film
+and encodes after the scan. This is independent of the density-only digital
+intermediate. Changing working space invalidates the negative. Either choice 2
+forces float output even at precision index 0. Other combinations retain §21.

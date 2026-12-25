@@ -50,7 +50,7 @@ double bt_decode(double v) {
     return bp > v ? v / 4.5 : spow((v + (kBtAlpha - 1.0)) / kBtAlpha, 1.0 / 0.45);
 }
 
-enum class Cctf { Srgb, ProPhoto, Adobe, Bt, Identity };
+enum class Cctf { Srgb, ProPhoto, Adobe, Bt, Identity, DaVinciIntermediate };
 
 const std::unordered_map<std::string, Cctf>& cctf_table() {
     static const std::unordered_map<std::string, Cctf> t = {
@@ -62,6 +62,9 @@ const std::unordered_map<std::string, Cctf>& cctf_table() {
         {"ITU-R BT.2020", Cctf::Bt},
         {"ACEScg", Cctf::Identity},
         {"ACES2065-1", Cctf::Identity},
+#ifdef _WIN32
+        {"DaVinci Wide Gamut", Cctf::DaVinciIntermediate},
+#endif
     };
     return t;
 }
@@ -109,6 +112,22 @@ bool Colour::init(const Blob& blob, std::string& error) {
         error = "the resource blob carries no colourspaces, illuminants or adaptation transforms";
         return false;
     }
+#ifdef _WIN32
+    // Blackmagic Design, DaVinci Wide Gamut Intermediate v1.1, pp. 3-4.
+    // A working space for the Vulkan pipeline, independent of material data.
+    // Use the same matrix and its inverse so a same-space round trip is neutral.
+    constexpr double dwg_to_xyz[] = {
+         0.70062239,  0.14877482,  0.10105872,
+         0.27411851,  0.87363190, -0.14775041,
+        -0.09896291, -0.13789533,  1.32591599,
+    };
+    auto& dwg = colourspaces_["DaVinci Wide Gamut"];
+    dwg.primaries = {0.8000, 0.3130, 0.1682, 0.9877, 0.0790, -0.1155};
+    dwg.whitepoint[0] = 0.3127;
+    dwg.whitepoint[1] = 0.3290;
+    dwg.rgb_to_xyz = Mat3::from_row_major(dwg_to_xyz);
+    dwg.xyz_to_rgb = dwg.rgb_to_xyz.inverse();
+#endif
     return true;
 }
 
@@ -230,6 +249,8 @@ double Colour::cctf_decode(double v, const std::string& cs) const {
         case Cctf::ProPhoto: return prophoto_decode(v);
         case Cctf::Adobe: return adobe_decode(v);
         case Cctf::Bt: return bt_decode(v);
+        case Cctf::DaVinciIntermediate:
+            return v <= 0.02740668 ? v / 10.44426855 : std::exp2(v / 0.07329248 - 7.0) - 0.0075;
         case Cctf::Identity: return v;
     }
     return v;
@@ -243,6 +264,8 @@ double Colour::cctf_encode(double v, const std::string& cs) const {
         case Cctf::ProPhoto: return prophoto_encode(v);
         case Cctf::Adobe: return adobe_encode(v);
         case Cctf::Bt: return bt_encode(v);
+        case Cctf::DaVinciIntermediate:
+            return v <= 0.00262409 ? v * 10.44426855 : (std::log2(v + 0.0075) + 7.0) * 0.07329248;
         case Cctf::Identity: return v;
     }
     return v;

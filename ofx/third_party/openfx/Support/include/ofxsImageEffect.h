@@ -784,6 +784,9 @@ namespace OFX {
     bool      sequentialRenderStatus;
     bool      interactiveRenderStatus;
     bool      renderQualityDraft;
+    // Optional OpenFX CUDA properties. The host owns the stream.
+    bool      cudaEnabled;
+    void*     cudaStream;
   };
 
   /** @brief POD struct to pass rendering arguments into @ref OFX::ImageEffect::isIdentity */

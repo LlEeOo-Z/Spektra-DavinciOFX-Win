@@ -1,0 +1,30 @@
+#version 450
+// The retained source is always top-down RGB. Only repeated times need a
+// comparison. The alpha channel stays in the host layout until presentation.
+layout(local_size_x = 256) in;
+layout(binding=0, std430) readonly buffer Shared { uvec4 pixels[]; } src;
+layout(binding=1, std430) readonly buffer Metadata { uint width, height, bottom_up, compare; } meta;
+layout(binding=2, std430) buffer Source { uint bits[]; } dst;
+layout(binding=3, std430) buffer Difference { uint changed; } status;
+shared uint dirty;
+void main() {
+    uint i = gl_GlobalInvocationID.y * (gl_NumWorkGroups.x * gl_WorkGroupSize.x) + gl_GlobalInvocationID.x;
+    if (meta.compare != 0u) {
+        if (gl_LocalInvocationIndex == 0u) dirty = 0u;
+        barrier();
+    }
+    if (i < meta.width * meta.height) {
+        uint idx = meta.bottom_up == 0u ? i :
+            (meta.height - 1u - i / meta.width) * meta.width + i % meta.width;
+        uvec3 pixel = src.pixels[idx].rgb;
+        for (uint c = 0u; c < 3u; ++c) {
+            uint k = 3u * i + c;
+            if (meta.compare != 0u && dst.bits[k] != pixel[c]) atomicOr(dirty, 1u);
+            dst.bits[k] = pixel[c];
+        }
+    }
+    if (meta.compare != 0u) {
+        barrier();
+        if (gl_LocalInvocationIndex == 0u && dirty != 0u) atomicOr(status.changed, 1u);
+    }
+}

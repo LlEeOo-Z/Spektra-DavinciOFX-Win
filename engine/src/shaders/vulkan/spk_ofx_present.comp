@@ -1,0 +1,62 @@
+#version 450
+// The film and scan have already run. Preserve OFX alpha bits, host row
+// order and the CPU adapter's two distinct interpolation/rounding contracts.
+layout(local_size_x = 256) in;
+layout(binding=0, std430) readonly buffer Rendered { uint bits[]; } src;
+layout(binding=1, std430) readonly buffer Metadata {
+    uint width, height, stride, out_width, out_height, bottom_up, floating;
+} meta;
+layout(binding=2, std430) readonly buffer Codes { uint bits[]; } codes;
+layout(binding=3, std430) buffer Shared { uvec4 pixels[]; } dst;
+
+uvec3 sample_bits(uint i) {
+    if (meta.floating != 0u) {
+        uvec3 v = uvec3(src.bits[3*i],src.bits[3*i+1],src.bits[3*i+2]);
+        return mix(v, uvec3(0), greaterThanEqual(v & 0x7fffffffu, uvec3(0x7f800000u)));
+    }
+    uint rg = src.bits[2*i], ba = src.bits[2*i+1];
+    return uvec3(rg & 65535u, rg >> 16u, ba & 65535u);
+}
+
+vec3 lerp16(vec3 a, vec3 b, float w) {
+    precise vec3 v = a + w * (b - a);
+    return v;
+}
+dvec3 lerp32(dvec3 a, dvec3 b, float w) {
+    precise dvec3 v = a * (1.0lf - double(w)) + b * double(w);
+    return v;
+}
+
+uvec3 resize(uint x, uint y) {
+    precise dvec2 position = (dvec2(x,y) + 0.5lf) * dvec2(meta.width,meta.height)
+                             / dvec2(meta.out_width,meta.out_height) - 0.5lf;
+    dvec2 p = clamp(position, dvec2(0), dvec2(meta.width-1,meta.height-1));
+    uvec2 lo = uvec2(p);
+    uvec2 hi = min(lo + 1u, uvec2(meta.width-1,meta.height-1));
+    vec2 w = vec2(p - dvec2(lo));
+    uvec3 a = sample_bits(lo.y*meta.stride + lo.x);
+    uvec3 b = sample_bits(lo.y*meta.stride + hi.x);
+    uvec3 c = sample_bits(hi.y*meta.stride + lo.x);
+    uvec3 d = sample_bits(hi.y*meta.stride + hi.x);
+    if (meta.floating != 0u) {
+        dvec3 top = lerp32(uintBitsToFloat(a), uintBitsToFloat(b), w.x);
+        dvec3 bottom = lerp32(uintBitsToFloat(c), uintBitsToFloat(d), w.x);
+        return floatBitsToUint(vec3(lerp32(top,bottom,w.y)));
+    }
+    vec3 top = lerp16(vec3(a), vec3(b), w.x);
+    vec3 bottom = lerp16(vec3(c), vec3(d), w.x);
+    precise vec3 rounded = lerp16(top,bottom,w.y) + 0.5;
+    return uvec3(rounded);
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.y * (gl_NumWorkGroups.x * gl_WorkGroupSize.x) + gl_GlobalInvocationID.x;
+    if (i >= meta.out_width * meta.out_height) return;
+    uint x = i % meta.out_width, y = i / meta.out_width;
+    if (meta.bottom_up != 0u) y = meta.out_height - 1u - y;
+    uvec3 pixel = meta.width == meta.out_width && meta.height == meta.out_height
+                ? sample_bits(y * meta.stride + x) : resize(x,y);
+    if (meta.floating == 0u)
+        pixel = uvec3(codes.bits[pixel.r], codes.bits[pixel.g], codes.bits[pixel.b]);
+    dst.pixels[i].rgb = pixel;
+}

@@ -1,3 +1,9 @@
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    cmake_minimum_required(VERSION 3.20)
+    project(SpektraLabEngine LANGUAGES C CXX)
+    include(CTest)
+endif()
+
 # The engine outside macOS: the portable setup/pipeline sources plus the
 # Vulkan backend, on Linux and Windows (native MinGW/MSVC or cross-compiled
 # MinGW-w64). The macOS application continues to use build.sh/Xcode and
@@ -92,6 +98,22 @@ if(NOT APPLE)
         HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
 
     if(SPEKTRALAB_VULKAN_HEADERS AND SPEKTRALAB_GLSLANG)
+        set(SPEKTRALAB_CUDA_ROOT "" CACHE PATH "Optional CUDA driver SDK for Windows OFX transfers")
+        if(SPEKTRALAB_CUDA_ROOT)
+            if(NOT WIN32 OR NOT MSVC OR NOT EXISTS "${SPEKTRALAB_CUDA_ROOT}/include/cuda.h"
+               OR NOT EXISTS "${SPEKTRALAB_CUDA_ROOT}/lib/x64/cuda.lib")
+                message(FATAL_ERROR "CUDA OFX interop needs an x64 Windows driver SDK and MSVC")
+            endif()
+            target_compile_definitions(spektralab_pipeline PRIVATE SPK_OFX_CUDA=1)
+            set(ofx_cuda_kernels spk_ofx_input spk_ofx_present spk_iir_df_lines)
+            function(spektralab_enable_cuda target)
+                target_sources(${target} PRIVATE src/gpu/vulkan_cuda.cpp)
+                target_compile_definitions(${target} PRIVATE SPK_OFX_CUDA=1)
+                target_include_directories(${target} SYSTEM PRIVATE "${SPEKTRALAB_CUDA_ROOT}/include")
+                target_link_libraries(${target} PUBLIC "${SPEKTRALAB_CUDA_ROOT}/lib/x64/cuda.lib" delayimp)
+                target_link_options(${target} PUBLIC /DELAYLOAD:nvcuda.dll)
+            endfunction()
+        endif()
         # volk, compiled once as C, with the platform's loader name built in.
         add_library(spk_volk STATIC third_party/volk/volk.c)
         set_target_properties(spk_volk PROPERTIES POSITION_INDEPENDENT_CODE ON LINKER_LANGUAGE C)
@@ -114,25 +136,34 @@ if(NOT APPLE)
             spk_lognormal_field spk_rng_probe spk_mul spk_glare_add
             spk_reduce_max spk_boost spk_bw_correct spk_edr spk_cctf_decode
             spk_zoom_bilinear_mirror spk_tier_downscale spk_geometry_resample_df
-            spk_lut3d_trilinear spk_di_normalise
+            spk_lut3d_trilinear spk_di_normalise ${ofx_cuda_kernels}
             CACHE INTERNAL "")
         set(vulkan_spirv)
         file(GLOB vulkan_includes "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/vulkan/*.glsl")
         foreach(kernel ${SPEKTRALAB_VULKAN_KERNELS})
             set(shader "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/vulkan/${kernel}.comp")
+            set(shader_defines)
+            if(kernel STREQUAL "spk_iir_df_lines")
+                set(shader "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/vulkan/spk_iir_df_acc.comp")
+                set(shader_defines "-DSPK_IIR_PREFETCH=1")
+            endif()
             set(spirv "${vulkan_shader_dir}/${kernel}.spv")
             add_custom_command(OUTPUT "${spirv}"
                 COMMAND "${CMAKE_COMMAND}" -E make_directory "${vulkan_shader_dir}"
                 COMMAND "${SPEKTRALAB_GLSLANG}" -V --target-env vulkan1.0
                         "-I${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/vulkan"
-                        -o "${spirv}" "${shader}"
+                        ${shader_defines} -o "${spirv}" "${shader}"
                 DEPENDS "${shader}" ${vulkan_includes}
                 VERBATIM)
             list(APPEND vulkan_spirv "${spirv}")
         endforeach()
         set(SPEKTRALAB_VULKAN_SPIRV ${vulkan_spirv} CACHE INTERNAL "")
+        set(copy_resources copy_directory)
+        if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.26)
+            set(copy_resources copy_directory_if_different)
+        endif()
         add_custom_target(spektralab_vulkan_resources
-            COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            COMMAND "${CMAKE_COMMAND}" -E ${copy_resources}
                     "${CMAKE_CURRENT_SOURCE_DIR}/resources" "${vulkan_resource_dir}"
             DEPENDS ${vulkan_spirv}
             VERBATIM)
@@ -145,6 +176,9 @@ if(NOT APPLE)
             "${CMAKE_CURRENT_SOURCE_DIR}/include"
             "${CMAKE_CURRENT_SOURCE_DIR}/src")
         target_link_libraries(spektralab_engine PUBLIC spektralab_core spk_volk)
+        if(SPEKTRALAB_CUDA_ROOT)
+            spektralab_enable_cuda(spektralab_engine)
+        endif()
         if(NOT WIN32)
             find_package(Threads REQUIRED)
             target_link_libraries(spektralab_engine PUBLIC Threads::Threads)
@@ -241,6 +275,9 @@ if(NOT APPLE)
                 "${CMAKE_CURRENT_SOURCE_DIR}/include"
                 "${CMAKE_CURRENT_SOURCE_DIR}/src")
             target_link_libraries(spektralab_engine_shared PRIVATE spektralab_core spk_volk)
+            if(SPEKTRALAB_CUDA_ROOT)
+                spektralab_enable_cuda(spektralab_engine_shared)
+            endif()
             if(NOT WIN32)
                 target_link_libraries(spektralab_engine_shared PRIVATE Threads::Threads)
             endif()

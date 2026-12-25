@@ -314,7 +314,9 @@ bool check_iir(spk::gpu::Gpu* gpu, std::string& error) {
     // recurrence initialization, while 257 crosses a workgroup boundary and
     // gives the nearly-unit poles enough distance to reveal precision loss.
     const uint32_t shapes[][2] = {
-        {1, 1}, {1, 2}, {2, 1}, {2, 3}, {3, 2}, {5, 7}, {3, 257}, {257, 3}
+        {1, 1}, {1, 2}, {2, 1}, {2, 3}, {3, 2}, {5, 7}, {3, 257}, {257, 3},
+        // Full chunks and scalar tails, including a partial workgroup.
+        {15, 16}, {16, 17}, {31, 32}, {32, 33}, {47, 65}
     };
     const uint32_t masks[] = {0u, 2u, 7u};  // zero, one, and three active channels
     size_t cases = 0;

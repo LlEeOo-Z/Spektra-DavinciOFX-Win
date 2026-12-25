@@ -36,6 +36,9 @@
 #include <vector>
 
 #include "spektrafilm/spk_engine.h"
+#ifdef SPK_OFX_CUDA
+#include "gpu/ofx_exchange.hpp"
+#endif
 #include "file_path.hpp"
 
 #include "blob.hpp"
@@ -796,6 +799,9 @@ namespace {
 struct FrameIn {
     const float* host = nullptr;
     void* device = nullptr;
+#ifdef SPK_OFX_CUDA
+    gpu::Buffer* shared = nullptr; // borrowed RGBA, copied by spk_take_rgb
+#endif
     uint32_t width = 0, height = 0, channels = 0;
     bool bottom_up = false;
 };
@@ -956,8 +962,16 @@ spk_session* open_frame(spk_engine* engine, const FrameIn& frame, const char* pa
         } else {
             // The host copy is the 235 ms `spk_open_device` exists to avoid
             // (727 MB at 45 MP); the borrow is no copy at all.
-            uploaded.buf = frame.host ? engine->gpu->upload(frame.host, bytes, upload_error)
-                                      : engine->gpu->borrow(frame.device, bytes, upload_error);
+#ifdef SPK_OFX_CUDA
+            if (frame.shared) {
+                engine->gpu->retain(frame.shared);
+                uploaded.buf = gpu::BufferRef(engine->gpu, frame.shared);
+            } else
+#endif
+            {
+                uploaded.buf = frame.host ? engine->gpu->upload(frame.host, bytes, upload_error)
+                                          : engine->gpu->borrow(frame.device, bytes, upload_error);
+            }
             Image rgb;
             rgb.h = uploaded.h;
             rgb.w = uploaded.w;
@@ -1063,6 +1077,18 @@ spk_session* spk_open_device(spk_engine* engine, const spk_device_image* input,
     return open_frame(engine, frame, params_delta_json, out_json);
 }
 
+static void invalidate_frame(spk_session* session) {
+    // Stock setup and parameters survive. Every source-derived cache expires.
+    session->tiers.clear();
+    session->meter = spk_session::Meter{};
+    session->scene_latitude.medium_key.clear();
+    session->scene_latitude.scene_key.clear();
+    session->scene_latitude.medium = slm::Medium{};
+    session->scene_latitude.scene = slm::SceneStats{};
+    session->mask_field.clear();
+    session->progress = Progress{};
+}
+
 static spk_status replace_frame(spk_session* session, const spk_image* input,
                                 bool bottom_up, char** out_json) {
     if (!session || !input || !input->data) {
@@ -1113,17 +1139,7 @@ static spk_status replace_frame(spk_session* session, const spk_image* input,
         return SPK_ERR_GPU;
     }
 
-    // The pipeline, stock pair, setup cache and user parameters survive. All
-    // data derived from the old pixels does not. Previously returned results
-    // own their storage and are deliberately absent from this invalidation.
-    session->tiers.clear();
-    session->meter = spk_session::Meter{};
-    session->scene_latitude.medium_key.clear();
-    session->scene_latitude.scene_key.clear();
-    session->scene_latitude.medium = slm::Medium{};
-    session->scene_latitude.scene = slm::SceneStats{};
-    session->mask_field.clear();
-    session->progress = Progress{};
+    invalidate_frame(session);
 
     if (out_json) {
         Json meta = Json::object();
@@ -1341,10 +1357,7 @@ bool negative_for(spk_session* session, const Tier& tier, Progress* progress, Im
 // as the caller is looking at them. Vulkan instead copies to independently
 // owned CPU result storage; its device conversion buffer is reusable scratch.
 extern "C++" {
-bool materialise(spk_session* session, const Image& rgb, spk_result* out, std::string& error) {
-    gpu::Gpu* gpu = session->engine->gpu;
-    const uint32_t align = gpu->texture_row_alignment_px();
-    const uint32_t stride = ((rgb.w + align - 1) / align) * align;
+gpu::BufferRef encode_rgba16(gpu::Gpu* gpu, const Image& rgb, uint32_t stride, std::string& error) {
     const size_t bytes = size_t(stride) * rgb.h * 4 * sizeof(uint16_t);
 #ifdef __APPLE__
     gpu::BufferRef buffer = gpu->alloc_persistent(bytes, error);
@@ -1355,13 +1368,21 @@ bool materialise(spk_session* session, const Image& rgb, spk_result* out, std::s
     gpu::BufferRef buffer = scratch_pool && std::strcmp(scratch_pool, "0") == 0
         ? gpu->alloc_persistent(bytes, error) : gpu->alloc(bytes, error);
 #endif
-    if (!buffer) return false;
-
+    if (!buffer) return {};
     const uint32_t meta[3] = {uint32_t(rgb.pixels()), rgb.w, stride};
-    bool ok = gpu->dispatch("spk_to_rgba16",
+    if (!gpu->dispatch("spk_to_rgba16",
                             {gpu::Arg::buf(rgb.buf), gpu::Arg::inline_bytes(meta, 3),
                              gpu::Arg::buf(buffer)},
-                            rgb.pixels(), error) && gpu->finish_node(error);
+                            rgb.pixels(), error) || !gpu->finish_node(error)) return {};
+    return buffer;
+}
+
+bool materialise(spk_session* session, const Image& rgb, spk_result* out, std::string& error) {
+    gpu::Gpu* gpu = session->engine->gpu;
+    const uint32_t align = gpu->texture_row_alignment_px();
+    const uint32_t stride = ((rgb.w + align - 1) / align) * align;
+    auto buffer = encode_rgba16(gpu, rgb, stride, error);
+    bool ok = bool(buffer);
     if (ok) {
         out->width = rgb.w;
         out->height = rgb.h;
@@ -1387,9 +1408,9 @@ bool materialise(spk_session* session, const Image& rgb, spk_float_result* out, 
     return materialise_float(session->engine->gpu, rgb, out, error);
 }
 
-template <typename Result>
+template <typename Result, typename Finish>
 spk_status render_tier(spk_session* session, const char* tier_name, bool use_reprint,
-                       Result* out) {
+                       Result* out, Finish finish) {
     if (!session || !out) { g_error = "session or result is null"; return SPK_ERR_INVALID_ARG; }
     const Tier* tier = find_tier(tier_name);
     if (!tier) {
@@ -1457,7 +1478,7 @@ spk_status render_tier(spk_session* session, const char* tier_name, bool use_rep
     if (ok) ok = run_print_for(session, negative, rgb, &session->progress, error);
     if (ok) ok = headroom_diagnostic(gpu, rgb, "before_materialise", "output_RGB", error);
     mark_stage("bridge.print");
-    if (ok) ok = materialise(session, rgb, out, error);
+    if (ok) ok = finish(session, rgb, out, error);
     mark_stage("bridge.materialise");
     gpu->end_frame();
     mark_stage("bridge.end_frame");
@@ -1476,6 +1497,13 @@ spk_status render_tier(spk_session* session, const char* tier_name, bool use_rep
     return SPK_OK;
 }
 
+template <typename Result>
+spk_status render_tier(spk_session* session, const char* tier_name, bool use_reprint, Result* out) {
+    return render_tier(session, tier_name, use_reprint, out,
+                       [](spk_session* s, const Image& rgb, Result* result, std::string& error) {
+                           return materialise(s, rgb, result, error);
+                       });
+}
 } // extern C++ (template implementation; exported wrappers retain C linkage)
 
 }  // namespace
@@ -1501,6 +1529,113 @@ void spk_float_result_free(spk_float_result* result) {
 }
 
 }  // extern "C"
+
+#ifdef SPK_OFX_CUDA
+namespace spk::ofx {
+namespace {
+using Clock = std::chrono::steady_clock;
+
+bool update_source(spk_session* session, gpu::Buffer* rgba, bool bottom_up, bool compare,
+                   bool& changed, std::string& error) {
+    std::lock_guard<std::mutex> lock(session->lock);
+    auto gpu = session->engine->gpu;
+    const Image& src = session->source;
+    gpu->begin_frame();
+    const uint32_t meta[] = {src.w, src.h, bottom_up, compare};
+    auto status = gpu->alloc_zeroed(4, error);
+    bool ok = status && gpu->dispatch("spk_ofx_input",
+        {gpu::Arg::buf(rgba), gpu::Arg::inline_bytes(meta, 4), gpu::Arg::buf(src.buf),
+         gpu::Arg::buf(status)}, src.pixels(), error);
+    uint32_t mismatch = 1;
+    if (ok && compare) ok = gpu->read(status.get(), 0, &mismatch, sizeof mismatch, error);
+    if (ok) ok = gpu->flush(error);
+    gpu->end_frame();
+    changed = mismatch != 0;
+    if (changed || !ok) invalidate_frame(session);
+    return ok;
+}
+
+bool present(gpu::Gpu* gpu, const Image& rgb, const DeviceFrame& frame, gpu::Buffer* rgba,
+             bool floating, std::string& error) {
+    auto* codes = gpu::ofx_code_table(gpu, error);
+    if (!codes) return false;
+    auto pixels = floating ? rgb.buf : encode_rgba16(gpu, rgb, rgb.w, error);
+    if (!pixels) return false;
+    const uint32_t meta[] = {rgb.w, rgb.h, rgb.w, frame.width, frame.height,
+                              frame.output_pitch > 0, floating};
+    return gpu->dispatch("spk_ofx_present",
+        {gpu::Arg::buf(pixels), gpu::Arg::inline_bytes(meta, 7), gpu::Arg::buf(codes),
+         gpu::Arg::buf(rgba)}, size_t(frame.width) * frame.height, error) && gpu->flush(error);
+}
+} // namespace
+
+bool render_device(spk_engine* engine, spk_session*& session, const DeviceFrame& frame,
+                   const char* params, bool same_time, const char* tier, bool floating,
+                   DeviceStats& stats, std::string& error) {
+    if (!engine || !engine->gpu || !frame.input || !frame.output || !frame.width || !frame.height ||
+        uint64_t(frame.width)*frame.height > kMaxFramePixels ||
+        std::abs(int64_t(frame.input_pitch)) < int64_t(frame.width)*16 ||
+        std::abs(int64_t(frame.output_pitch)) < int64_t(frame.width)*16 ||
+        (frame.input_pitch < 0) != (frame.output_pitch < 0) ||
+        (session && (session->engine != engine || session->source.w != frame.width ||
+                     session->source.h != frame.height))) {
+        error = "incompatible OFX device image";
+        return false;
+    }
+    auto* gpu = engine->gpu;
+    struct Handoff {
+        gpu::Gpu* owner;
+        const DeviceFrame& frame;
+        ~Handoff() { if (owner) gpu::abort_ofx(owner, frame); }
+    } handoff{gpu, frame};
+    const auto start = Clock::now();
+    auto* rgba = gpu::acquire_ofx(gpu, frame, error);
+    if (!rgba) return false;
+    const auto acquired = Clock::now();
+    stats.changed = true;
+    if (!session) {
+        FrameIn input;
+        input.shared = rgba;
+        input.width = frame.width;
+        input.height = frame.height;
+        input.channels = 4;
+        input.bottom_up = frame.input_pitch > 0;
+        session = open_frame(engine, input, params, nullptr);
+        if (!session) { error = g_error; return false; }
+    } else {
+        if (!update_source(session, rgba, frame.input_pitch > 0, same_time, stats.changed, error))
+            return false;
+        if (params && *params && spk_set_params(session, params, nullptr) != SPK_OK) {
+            error = g_error;
+            return false;
+        }
+    }
+    const auto prepared = Clock::now();
+    spk_result result{};
+    auto finish = [&](spk_session*, const Image& rgb, spk_result* out, std::string& detail) {
+        out->width = rgb.w;
+        out->height = rgb.h;
+        return present(gpu, rgb, frame, rgba, floating, detail);
+    };
+    if (render_tier(session, tier, !stats.changed, &result, finish) != SPK_OK) {
+        error = g_error;
+        return false;
+    }
+    const auto rendered = Clock::now();
+    if (!gpu::release_ofx(gpu, frame, error)) return false;
+    handoff.owner = nullptr;
+    using Millis = std::chrono::duration<double, std::milli>;
+    stats.acquire_ms = Millis(acquired - start).count();
+    stats.prepare_ms = Millis(prepared - acquired).count();
+    stats.render_ms = result.elapsed_ms;
+    stats.release_ms = Millis(Clock::now() - rendered).count();
+    stats.width = result.width;
+    stats.height = result.height;
+    stats.cached_negative = result.negative_was_cached != 0;
+    return true;
+}
+} // namespace spk::ofx
+#endif
 
 // The LUT methods' helpers, outside the C block: they take and return C++
 // types, and a C-linkage function that returns a `Json` is a warning today

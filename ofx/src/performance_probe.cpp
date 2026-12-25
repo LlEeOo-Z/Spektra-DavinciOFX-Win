@@ -74,10 +74,8 @@ int main(int argc, char** argv) {
 
         const char* matched = std::getenv("SPEKTRALAB_PROBE_MATCH_RESOLVE");
         if (matched && *matched == '1') {
-            settings.exposure_locked = true;
-            settings.locked_exposure_ev = 0;
             settings.halation_active = false;
-            std::cout << "Synthetic workload matching real-test controls: locked EV=0, halation off\n";
+            std::cout << "Synthetic workload matching real-test controls: manual EV=0, halation off\n";
             uint64_t expected = 0;
             std::vector<double> times;
             for (int frame = 0; frame < 12; ++frame) {
@@ -95,21 +93,20 @@ int main(int argc, char** argv) {
         }
 
         const auto first = renderer.render_view(input.data(), width, height, 0.0, argv[1], settings, &stats);
-        print_row("first full, auto exposure on", stats, first);
+        print_row("first full, manual exposure", stats, first);
         const uint64_t first_hash = output_hash(first);
         const auto warm = renderer.render_view(input.data(), width, height, 1.0, argv[1], settings, &stats);
-        print_row("warm full, auto exposure on", stats, warm);
+        print_row("warm full, manual exposure", stats, warm);
         if (first_hash != output_hash(warm))
-            throw std::runtime_error("auto-exposure output is not deterministic");
+            throw std::runtime_error("manual-exposure output is not deterministic");
 
-        settings.auto_exposure = false;
         const auto manual = renderer.render_view(input.data(), width, height, 2.0, argv[1], settings, &stats);
-        print_row("warm full, auto exposure off", stats, manual);
+        print_row("warm full, manual exposure", stats, manual);
         settings.print_exposure = 1.01;
         const auto reprint = renderer.render_view(input.data(), width, height, 2.0, argv[1], settings, &stats);
-        print_row("cached reprint, auto exposure off", stats, reprint);
+        print_row("cached reprint, manual exposure", stats, reprint);
         const auto second = renderer.render_view(input.data(), width, height, 3.0, argv[1], settings, &stats);
-        print_row("second warm full, auto exposure off", stats, second);
+        print_row("second warm full, manual exposure", stats, second);
 
         // Mirror the OFX adapter through the same bounded parallel row helpers.
         // The serial output conversion remains here as an in-run comparison and
@@ -181,7 +178,7 @@ int main(int argc, char** argv) {
             const auto adapted = adapter_renderer.render_view(
                 top_down.data(), width, height, 10.0 + frame, argv[1], adapter_settings, &stats,
                 nullptr, spektralab::ofx::RenderQuality::Full, &adapter_hash);
-            print_row("adapter flip+hash, auto exposure on", stats, adapted);
+            print_row("adapter flip+hash, manual exposure", stats, adapted);
             double output_ms = 0.0, serial_output_ms = 0.0;
             measure_output(adapted, output_ms, serial_output_ms);
             std::cout << "  prepare=" << prepare_ms << " ms, prepare+bridge="
@@ -204,7 +201,7 @@ int main(int argc, char** argv) {
             const auto adapted = direct_adapter.render_view(
                 bottom_up.data(), width, height, 20.0 + frame, argv[1], adapter_settings, &stats,
                 nullptr, spektralab::ofx::RenderQuality::Full, &adapter_hash, true);
-            print_row("adapter direct bottom-up+hash, auto exposure on", stats, adapted);
+            print_row("adapter direct bottom-up+hash, manual exposure", stats, adapted);
             double output_ms = 0.0, serial_output_ms = 0.0;
             measure_output(adapted, output_ms, serial_output_ms);
             std::cout << "  prepare=" << prepare_ms << " ms, prepare+bridge="

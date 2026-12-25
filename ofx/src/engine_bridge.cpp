@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -69,6 +70,7 @@ namespace {
 
 std::mutex g_engine_mutex;
 spk_engine* g_engine = nullptr;
+size_t g_renderers = 0;
 std::string g_engine_resources;
 
 // Called under the OFX engine mutex, after the render and result ownership
@@ -174,10 +176,6 @@ std::string json_number(double value) {
     return out.str();
 }
 
-double effective_ev(const RenderSettings& s) {
-    return s.exposure_compensation_ev;
-}
-bool effective_auto(const RenderSettings& s) { return s.auto_exposure || s.exposure_locked; }
 double effective_boost(const RenderSettings& s) { return s.halation_active ? s.halation_boost_ev : 0.0; }
 
 void validate_settings(const RenderSettings& settings) {
@@ -185,8 +183,6 @@ void validate_settings(const RenderSettings& settings) {
         if (!std::isfinite(v) || v < lo || v > hi)
             throw std::runtime_error("OFX control outside supported range");
     };
-    range(settings.locked_exposure_ev, -8, 8);
-    range(effective_ev(settings), -8, 8);
     range(settings.y_filter_shift, -1, 1);
     range(settings.m_filter_shift, -1, 1);
     range(settings.halation_amount, 0, 4);
@@ -196,8 +192,12 @@ void validate_settings(const RenderSettings& settings) {
         throw std::runtime_error("film and print stock must not be empty");
     }
     if (settings.working_color_space != "ITU-R BT.2020" &&
-        settings.working_color_space != "sRGB") {
-        throw std::runtime_error("OFX working space must be ITU-R BT.2020 or sRGB");
+        settings.working_color_space != "sRGB" && !settings.intermediate()) {
+        throw std::runtime_error("Unsupported OFX working space");
+    }
+    if (settings.scan != ScanMode::FollowWorking && settings.scan != ScanMode::DesktopSRGB &&
+        settings.scan != ScanMode::Grading) {
+        throw std::runtime_error("Unsupported OFX scan mode");
     }
     if (!std::isfinite(settings.exposure_compensation_ev) ||
         settings.exposure_compensation_ev < -8.0 || settings.exposure_compensation_ev > 8.0) {
@@ -212,38 +212,36 @@ void validate_settings(const RenderSettings& settings) {
 bool settings_equal(const RenderSettings& a, const RenderSettings& b) {
     return a.film_stock == b.film_stock && a.print_stock == b.print_stock &&
            a.working_color_space == b.working_color_space &&
-           a.desktop_srgb_scan == b.desktop_srgb_scan &&
+           a.scan == b.scan &&
            a.exposure_compensation_ev == b.exposure_compensation_ev &&
-           a.print_exposure == b.print_exposure && a.auto_exposure == b.auto_exposure &&
+           a.print_exposure == b.print_exposure &&
            a.halation_active == b.halation_active &&
-           a.exposure_locked == b.exposure_locked && a.locked_exposure_ev == b.locked_exposure_ev &&
            a.y_filter_shift == b.y_filter_shift && a.m_filter_shift == b.m_filter_shift &&
            a.halation_amount == b.halation_amount && a.halation_boost_ev == b.halation_boost_ev &&
-           a.halation_scatter_amount == b.halation_scatter_amount && a.float_output == b.float_output;
+           a.halation_scatter_amount == b.halation_scatter_amount && a.uses_float_output() == b.uses_float_output();
 }
 
 std::string full_params_json(const RenderSettings& settings) {
     return std::string("{\n") +
            "  \"film_stock\": " + json_string(settings.film_stock) + ",\n" +
            "  \"print_stock\": " + json_string(settings.print_stock) + ",\n" +
-           "  \"exposure_compensation_ev\": " + json_number(effective_ev(settings)) + ",\n" +
+           "  \"exposure_compensation_ev\": " + json_number(settings.exposure_compensation_ev) + ",\n" +
            "  \"print_exposure\": " + json_number(settings.print_exposure) + ",\n" +
            "  \"y_filter_shift\": " + json_number(settings.y_filter_shift) + ",\n" +
            "  \"m_filter_shift\": " + json_number(settings.m_filter_shift) + ",\n" +
            "  \"halation_amount\": " + json_number(settings.halation_amount) + ",\n" +
            "  \"halation_boost_ev\": " + json_number(effective_boost(settings)) + ",\n" +
            "  \"halation_scatter_amount\": " + json_number(settings.halation_scatter_amount) + ",\n" +
-           "  \"auto_exposure_locked\": " + (settings.exposure_locked ? "true" : "false") + ",\n" +
-           "  \"auto_exposure_locked_ev\": " + json_number(settings.locked_exposure_ev) + ",\n" +
            "  \"filter_shift_scale\": 40,\n" +
            "  \"preview_long_edge\": 960,\n" +
-           "  \"auto_exposure\": " + (effective_auto(settings) ? "true" : "false") + ",\n" +
+           "  \"auto_exposure\": false,\n" +
            "  \"halation_active\": " + (settings.halation_active ? "true" : "false") + ",\n" +
            "  \"input_color_space\": " + json_string(settings.working_color_space) + ",\n" +
-           "  \"input_cctf_decoding\": false,\n" +
+           "  \"input_cctf_decoding\": " + (settings.intermediate() ? "true" : "false") + ",\n" +
            "  \"output_color_space\": " + json_string(settings.working_color_space) + ",\n" +
-           "  \"scan_color_space\": " + json_string(settings.desktop_srgb_scan ? "sRGB" : "") + ",\n" +
-           "  \"output_cctf_encoding\": false,\n" +
+           "  \"scan_color_space\": " + json_string(settings.scan_space()) + ",\n" +
+           "  \"output_gamut_compression\": " + json_string(settings.mapping()) + ",\n" +
+           "  \"output_cctf_encoding\": " + (settings.intermediate() ? "true" : "false") + ",\n" +
            "  \"grain_active\": false,\n" +
            "  \"grain_sublayers_active\": false,\n" +
            "  \"glare_active\": false\n" +
@@ -266,16 +264,19 @@ std::string settings_delta_json(const RenderSettings& before, const RenderSettin
         add("input_color_space", json_string(after.working_color_space));
         add("output_color_space", json_string(after.working_color_space));
     }
-    if (before.desktop_srgb_scan != after.desktop_srgb_scan)
-        add("scan_color_space", json_string(after.desktop_srgb_scan ? "sRGB" : ""));
-    if (effective_ev(before) != effective_ev(after)) {
-        add("exposure_compensation_ev", json_number(effective_ev(after)));
+    if (before.intermediate() != after.intermediate()) {
+        add("input_cctf_decoding", after.intermediate() ? "true" : "false");
+        add("output_cctf_encoding", after.intermediate() ? "true" : "false");
+    }
+    if (before.scan != after.scan) {
+        add("scan_color_space", json_string(after.scan_space()));
+        add("output_gamut_compression", json_string(after.mapping()));
+    }
+    if (before.exposure_compensation_ev != after.exposure_compensation_ev) {
+        add("exposure_compensation_ev", json_number(after.exposure_compensation_ev));
     }
     if (before.print_exposure != after.print_exposure) {
         add("print_exposure", json_number(after.print_exposure));
-    }
-    if (effective_auto(before) != effective_auto(after)) {
-        add("auto_exposure", effective_auto(after) ? "true" : "false");
     }
     if (before.halation_active != after.halation_active) {
         add("halation_active", after.halation_active ? "true" : "false");
@@ -285,10 +286,6 @@ std::string settings_delta_json(const RenderSettings& before, const RenderSettin
     if (before.halation_amount != after.halation_amount) add("halation_amount", json_number(after.halation_amount));
     if (effective_boost(before) != effective_boost(after)) add("halation_boost_ev", json_number(effective_boost(after)));
     if (before.halation_scatter_amount != after.halation_scatter_amount) add("halation_scatter_amount", json_number(after.halation_scatter_amount));
-    if (before.exposure_locked != after.exposure_locked)
-        add("auto_exposure_locked", after.exposure_locked ? "true" : "false");
-    if (before.locked_exposure_ev != after.locked_exposure_ev)
-        add("auto_exposure_locked_ev", json_number(after.locked_exposure_ev));
     delta += "}";
     return any ? delta : std::string();
 }
@@ -301,6 +298,7 @@ std::string invalidated_from_reply(const std::string& reply) {
     throw std::runtime_error("spk_set_params returned no recognised invalidation layer");
 }
 
+template<bool rgb_only = false>
 uint64_t input_hash(const float* rgba, size_t elements) {
     const auto* bytes = reinterpret_cast<const uint8_t*>(rgba);
     const size_t byte_count = elements * sizeof(float);
@@ -321,11 +319,15 @@ uint64_t input_hash(const float* rgba, size_t elements) {
         std::memcpy(&w1, bytes + offset + sizeof(uint64_t), sizeof(uint64_t));
         std::memcpy(&w2, bytes + offset + 2 * sizeof(uint64_t), sizeof(uint64_t));
         std::memcpy(&w3, bytes + offset + 3 * sizeof(uint64_t), sizeof(uint64_t));
+        // Windows x64 is little-endian. Each second word contains B and
+        // alpha, including the final pixel of an odd-width staged row.
+        if (rgb_only) { w1 &= 0xffffffffULL; w3 &= 0xffffffffULL; }
         h0 = mix(h0, w0); h1 = mix(h1, w1); h2 = mix(h2, w2); h3 = mix(h3, w3);
     }
     for (; offset + sizeof(uint64_t) <= byte_count; offset += sizeof(uint64_t)) {
         uint64_t word = 0;
         std::memcpy(&word, bytes + offset, sizeof(word));
+        if (rgb_only && (offset & 8u)) word &= 0xffffffffULL;
         h0 = mix(h0, word);
     }
     for (; offset < byte_count; ++offset) h0 = mix(h0, bytes[offset]);
@@ -415,14 +417,27 @@ uint64_t input_row_hash(const float* rgba, size_t elements) {
     return input_hash(rgba, elements);
 }
 
-uint64_t hash_ofx_rows(const float* const* rows_top_down,
+static uint64_t hash_rows(const float* const* rows_top_down,
                        uint32_t width, uint32_t height,
                        float* flipped_top_down,
                        std::vector<uint64_t>& row_hash_scratch,
-                       bool pack_rgb) {
+                       bool pack_rgb, bool* opaque, PackedInputKey* previous, double time,
+                       bool rgb_only) {
     const size_t row_elements = size_t(width) * 4;
     row_hash_scratch.resize(height);
+    // Same-time edits normally change only parameters. Compare every RGB
+    // bit against the retained allocation and require exact opaque alpha.
+    // Never assume that the host's row pointers identify frame content.
+    const bool packed = opaque && pack_rgb && flipped_top_down;
+    const bool compare = packed && previous && previous->opaque && previous->time == time &&
+                         previous->width == width && previous->height == height;
+    if (previous) previous->opaque = false;
+    std::atomic<bool> all_opaque{opaque && pack_rgb && flipped_top_down};
     auto process = [&](uint32_t begin, uint32_t end) {
+        // Check alpha while the four RGBA pixels are in registers. A single
+        // differing bit keeps the original alpha path for the entire frame.
+        __m128i mismatch = _mm_setzero_si128();
+        const __m128i one = _mm_castps_si128(_mm_set1_ps(1.0f));
         for (uint32_t y = begin; y < end; ++y) {
             const float* source = rows_top_down[y];
             if (!source) throw std::runtime_error("hash_ofx_rows: null input row");
@@ -437,6 +452,12 @@ uint64_t hash_ofx_rows(const float* const* rows_top_down,
                     const __m128 b = _mm_loadu_ps(source + x * 4 + 4);
                     const __m128 c = _mm_loadu_ps(source + x * 4 + 8);
                     const __m128 d = _mm_loadu_ps(source + x * 4 + 12);
+                    if (opaque) {
+                        const auto ab = _mm_unpackhi_ps(a, b);
+                        const auto cd = _mm_unpackhi_ps(c, d);
+                        const auto alpha = _mm_castps_si128(_mm_movehl_ps(cd, ab));
+                        mismatch = _mm_or_si128(mismatch, _mm_xor_si128(alpha, one));
+                    }
                     // RGB channels of four pixels occupy exactly three vectors.
                     const __m128i abc = _mm_or_si128(_mm_and_si128(_mm_castps_si128(a), first_three),
                                                      _mm_slli_si128(_mm_castps_si128(b), 12));
@@ -444,18 +465,36 @@ uint64_t hash_ofx_rows(const float* const* rows_top_down,
                     const __m128i def = _mm_or_si128(
                         _mm_and_si128(_mm_srli_si128(_mm_castps_si128(c), 8), first_channel),
                         _mm_slli_si128(_mm_castps_si128(d), 4));
-                    _mm_storeu_ps(dst + x * 3, _mm_castsi128_ps(abc));
-                    _mm_storeu_ps(dst + x * 3 + 4, bcd);
-                    _mm_storeu_ps(dst + x * 3 + 8, _mm_castsi128_ps(def));
+                    if (compare) {
+                        auto difference = [&](size_t offset, __m128i rgb) {
+                            const auto prior = _mm_loadu_ps(dst + x * 3 + offset);
+                            return _mm_xor_si128(rgb, _mm_castps_si128(prior));
+                        };
+                        mismatch = _mm_or_si128(mismatch, difference(0, abc));
+                        mismatch = _mm_or_si128(mismatch, difference(4, _mm_castps_si128(bcd)));
+                        mismatch = _mm_or_si128(mismatch, difference(8, def));
+                    } else {
+                        _mm_storeu_ps(dst + x * 3, _mm_castsi128_ps(abc));
+                        _mm_storeu_ps(dst + x * 3 + 4, bcd);
+                        _mm_storeu_ps(dst + x * 3 + 8, _mm_castsi128_ps(def));
+                    }
                 }
-                for (; x < width; ++x) std::memcpy(dst + x * 3, source + x * 4, 3 * sizeof(float));
+                for (; x < width; ++x) {
+                    if (compare) {
+                        if (std::memcmp(dst + x * 3, source + x * 4, 3 * sizeof(float))) mismatch = one;
+                    } else std::memcpy(dst + x * 3, source + x * 4, 3 * sizeof(float));
+                    if (opaque && source[x * 4 + 3] != 1.0f) mismatch = one;
+                }
             } else if (flipped_top_down) {
                 float* destination = flipped_top_down + size_t(y) * row_elements;
                 std::copy(source, source + row_elements, destination);
                 hashed = destination;
             }
-            row_hash_scratch[y] = input_hash(hashed, row_elements);
+            if (!compare) row_hash_scratch[y] = rgb_only ? input_hash<true>(hashed, row_elements)
+                                                         : input_hash(hashed, row_elements);
         }
+        if (_mm_movemask_epi8(_mm_cmpeq_epi32(mismatch, _mm_setzero_si128())) != 0xffff)
+            all_opaque.store(false, std::memory_order_relaxed);
     };
 
     // Small frames do not amortise thread creation. Large frames use disjoint
@@ -477,12 +516,35 @@ uint64_t hash_ofx_rows(const float* const* rows_top_down,
         for (auto& task : tasks) task.get();
     }
 
+    if (opaque) *opaque = all_opaque.load(std::memory_order_relaxed);
+    if (compare) {
+        if (*opaque) {
+            previous->opaque = true;
+            return previous->hash;
+        }
+        // Upstream edit. The key is already invalid, so repack once.
+        return hash_ofx_rows(rows_top_down, width, height, flipped_top_down,
+                             row_hash_scratch, pack_rgb, opaque, previous, time);
+    }
     // This is deliberately the original serial combination order: parallelism
     // must not change cache identity or which completed frame can be reused.
     uint64_t hash = 14695981039346656037ULL;
     for (uint32_t y = 0; y < height; ++y)
         hash = (hash ^ row_hash_scratch[y]) * 1099511628211ULL;
-    return (hash ^ height) * 1099511628211ULL;
+    hash = (hash ^ height) * 1099511628211ULL;
+    if (previous && packed) *previous = {width, height, time, hash, *opaque};
+    return hash;
+}
+
+uint64_t hash_ofx_rows(const float* const* rows, uint32_t w, uint32_t h, float* flipped,
+                       std::vector<uint64_t>& scratch, bool pack, bool* opaque,
+                       PackedInputKey* previous, double time) {
+    return hash_rows(rows, w, h, flipped, scratch, pack, opaque, previous, time, false);
+}
+
+uint64_t staged_rgb_hash(const float* const* rows, uint32_t w, uint32_t h,
+                         std::vector<uint64_t>& scratch) {
+    return hash_rows(rows, w, h, nullptr, scratch, false, nullptr, nullptr, 0, true);
 }
 
 namespace {
@@ -511,14 +573,38 @@ void for_output_rows(float* const* output, const float* const* original,
 }
 
 float finite_rgb(float v) { return std::isfinite(v) ? v : 0.0f; }
-float preview_sample(uint16_t v) { return float(v); }
-double preview_sample(float v) { return double(finite_rgb(v)); }
+// Interpolate all three legacy channels in parallel. Round only after
+// the vertical pass, then replace the unused fourth lane with host alpha.
+struct Preview16 { __m128 rgb; };
+Preview16 horizontal_sample(const uint16_t* a, const uint16_t* b, float w) {
+    auto load = [](const uint16_t* p) {
+        const auto codes = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p));
+        return _mm_cvtepi32_ps(_mm_unpacklo_epi16(codes, _mm_setzero_si128()));
+    };
+    const auto left = load(a);
+    return {_mm_add_ps(left, _mm_mul_ps(_mm_set1_ps(w), _mm_sub_ps(load(b), left)))};
+}
+__m128 vertical_sample(Preview16 a, Preview16 b, float w, float alpha) {
+    const auto v = _mm_add_ps(a.rgb, _mm_mul_ps(_mm_set1_ps(w), _mm_sub_ps(b.rgb, a.rgb)));
+    const auto rounded = _mm_cvttps_epi32(_mm_add_ps(v, _mm_set1_ps(0.5f)));
+    const auto rgb = _mm_div_ps(_mm_cvtepi32_ps(rounded), _mm_set1_ps(65535.0f));
+    const auto mask = _mm_castsi128_ps(_mm_set_epi32(-1, 0, 0, 0));
+    return _mm_or_ps(_mm_andnot_ps(mask, rgb), _mm_setr_ps(0, 0, 0, alpha));
+}
 
-// Keep the two output contracts' original operation order and precision.
-float interpolate(float a, float b, float w) { return a + w * (b - a); }
+// Floating output retains double precision through both interpolation passes.
+using PreviewFloat = std::array<double, 3>;
 double interpolate(double a, double b, float w) { return a * (1.0 - w) + b * w; }
-float preview_output(float v) { return uint16_t(v + 0.5f) / 65535.0f; }
-float preview_output(double v) { return float(v); }
+PreviewFloat horizontal_sample(const float* a, const float* b, float w) {
+    PreviewFloat pixel;
+    for (unsigned c = 0; c < 3; ++c)
+        pixel[c] = interpolate(finite_rgb(a[c]), finite_rgb(b[c]), w);
+    return pixel;
+}
+__m128 vertical_sample(const PreviewFloat& a, const PreviewFloat& b, float w, float alpha) {
+    return _mm_setr_ps(float(interpolate(a[0], b[0], w)), float(interpolate(a[1], b[1], w)),
+                       float(interpolate(a[2], b[2], w)), alpha);
+}
 
 // A full UHD output writes 126 MiB. Bypass cache allocation on aligned,
 // disjoint rows. In-place and unaligned host images use regular stores.
@@ -536,19 +622,16 @@ void store_pixel(float* dst, __m128 pixel, bool stream) {
 
 template<unsigned Channels, typename Source>
 void resize_output(const Source* pixels, const RenderView& view, float* const* output,
-                   const float* const* original, uint32_t width, uint32_t height) {
-    using Work = decltype(preview_sample(*pixels));
-    using Row = std::vector<std::array<Work, 3>>;
+                   const float* const* original, uint32_t width, uint32_t height, bool opaque) {
+    using Row = std::vector<decltype(horizontal_sample(pixels, pixels, 0.f))>;
     const auto xs = resample_axis(view.width, width);
     const auto ys = resample_axis(view.height, height);
     auto horizontal = [&](Row& row, uint32_t y) {
         const Source* src = pixels + size_t(y) * view.row_stride_px * Channels;
         for (uint32_t x = 0; x < width; ++x) {
             const auto& sx = xs[x];
-            for (unsigned c = 0; c < 3; ++c) {
-                row[x][c] = interpolate(preview_sample(src[size_t(sx.lower)*Channels+c]),
-                                        preview_sample(src[size_t(sx.upper)*Channels+c]), sx.weight);
-            }
+            row[x] = horizontal_sample(src + size_t(sx.lower)*Channels,
+                                       src + size_t(sx.upper)*Channels, sx.weight);
         }
     };
     for_output_rows(output, original, width, height, [&](uint32_t begin, uint32_t end) {
@@ -570,10 +653,8 @@ void resize_output(const Source* pixels, const RenderView& view, float* const* o
             const bool stream = stream_row(dst, alpha, width, height);
             streamed |= stream;
             for (uint32_t x = 0; x < width; ++x) {
-                const auto channel = [&](unsigned c) {
-                    return preview_output(interpolate(top[x][c], next[x][c], sy.weight));
-                };
-                store_pixel(dst + 4*x, _mm_setr_ps(channel(0), channel(1), channel(2), alpha[4*x+3]), stream);
+                const float a = opaque ? 1.0f : alpha[4*x+3];
+                store_pixel(dst + 4*x, vertical_sample(top[x], next[x], sy.weight, a), stream);
             }
         }
         if (streamed) _mm_sfence();
@@ -586,7 +667,7 @@ void convert_ofx_output_rows(float* const* output_rows_top_down,
                              const uint16_t* rendered_rgba16,
                              size_t rendered_row_stride_px,
                              const float* const* original_rows_top_down,
-                             uint32_t width, uint32_t height) {
+                             uint32_t width, uint32_t height, bool opaque) {
     for_output_rows(output_rows_top_down, original_rows_top_down, width, height, [&](uint32_t begin, uint32_t end) {
         bool streamed = false;
         const auto alpha_mask = _mm_castsi128_ps(_mm_set_epi32(-1, 0, 0, 0));
@@ -601,7 +682,8 @@ void convert_ofx_output_rows(float* const* output_rows_top_down,
                 const auto codes = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(source + 4*x));
                 const auto values = _mm_cvtepi32_ps(_mm_unpacklo_epi16(codes, _mm_setzero_si128()));
                 const auto rgb = _mm_div_ps(values, _mm_set1_ps(65535.0f));
-                const auto alpha = _mm_and_ps(alpha_mask, _mm_loadu_ps(original + 4*x));
+                const auto alpha = opaque ? _mm_setr_ps(0, 0, 0, 1)
+                                          : _mm_and_ps(alpha_mask, _mm_loadu_ps(original + 4*x));
                 store_pixel(destination + 4*x, _mm_or_ps(_mm_andnot_ps(alpha_mask, rgb), alpha), stream);
             }
         }
@@ -612,20 +694,20 @@ void convert_ofx_output_rows(float* const* output_rows_top_down,
 void convert_ofx_output_view(float* const* output_rows_top_down,
                              const RenderView& rendered,
                              const float* const* original_rows_top_down,
-                             uint32_t width, uint32_t height) {
+                             uint32_t width, uint32_t height, bool opaque) {
     if ((!rendered.rgba16 && !rendered.rgb32) || !rendered.width || !rendered.height || !width || !height ||
         rendered.row_stride_px < rendered.width)
         throw std::runtime_error("convert_ofx_output_view: invalid layout");
     if (rendered.width != width || rendered.height != height) {
         if (rendered.rgb32)
-            resize_output<3>(rendered.rgb32, rendered, output_rows_top_down, original_rows_top_down, width, height);
+            resize_output<3>(rendered.rgb32, rendered, output_rows_top_down, original_rows_top_down, width, height, opaque);
         else
-            resize_output<4>(rendered.rgba16, rendered, output_rows_top_down, original_rows_top_down, width, height);
+            resize_output<4>(rendered.rgba16, rendered, output_rows_top_down, original_rows_top_down, width, height, opaque);
         return;
     }
     if (!rendered.rgb32) {
         convert_ofx_output_rows(output_rows_top_down, rendered.rgba16, rendered.row_stride_px,
-                                original_rows_top_down, width, height);
+                                original_rows_top_down, width, height, opaque);
         return;
     }
     for_output_rows(output_rows_top_down, original_rows_top_down, width, height, [&](uint32_t begin, uint32_t end) {
@@ -638,7 +720,7 @@ void convert_ofx_output_view(float* const* output_rows_top_down,
             streamed |= stream;
             for (uint32_t x = 0; x < width; ++x) {
                 const auto pixel = _mm_setr_ps(finite_rgb(src[3*x]), finite_rgb(src[3*x+1]),
-                                               finite_rgb(src[3*x+2]), original[4*x+3]);
+                                               finite_rgb(src[3*x+2]), opaque ? 1.0f : original[4*x+3]);
                 store_pixel(dst + 4*x, pixel, stream);
             }
         }
@@ -666,6 +748,7 @@ struct Renderer::Impl {
 
     spk_session* session = nullptr;
     bool has_frame = false;
+    bool device_source = false;
     double time = 0.0;
     uint32_t width = 0;
     uint32_t height = 0;
@@ -678,6 +761,7 @@ struct Renderer::Impl {
 
 const char* const kW1ParamsJson = R"json({
   "film_stock": "kodak_portra_400",
+  "auto_exposure": false,
   "print_stock": "kodak_portra_endura",
   "input_color_space": "sRGB",
   "input_cctf_decoding": false,
@@ -688,36 +772,66 @@ const char* const kW1ParamsJson = R"json({
   "glare_active": false
 })json";
 
-double measure_exposure(const float* rgba_top, uint32_t width, uint32_t height,
-                        const std::string& resources_dir, const RenderSettings& settings) {
-    if (!rgba_top || !width || !height) throw std::runtime_error("Cannot meter an empty frame");
-    RenderSettings reference = settings;
-    reference.exposure_locked = false;
-    reference.exposure_compensation_ev = 0.0;
-    reference.auto_exposure = true;
-    validate_settings(reference);
+void shutdown_engine() {
     std::lock_guard<std::mutex> lock(g_engine_mutex);
-    ensure_engine(resources_dir);
-    spk_image image{};
-    image.data = rgba_top; image.width = width; image.height = height; image.channels = 4;
-    SessionGuard session;
-    const std::string params = full_params_json(reference);
-    session.session = spk_open(g_engine, &image, params.c_str(), nullptr);
-    if (!session.session) throw std::runtime_error(engine_error(g_engine, "Meter open failed"));
-    StringGuard reply;
-    if (spk_solve(session.session, "exposure", &reply.value) != SPK_OK)
-        throw std::runtime_error(engine_error(g_engine, "Exposure meter failed"));
-    spk::Json parsed;
-    std::string error;
-    if (!reply.value || !spk::Json::parse(reply.value, parsed, error))
-        throw std::runtime_error("Invalid exposure solve response: " + error);
-    const auto& value = parsed.at("solved_params").at("exposure_compensation_ev");
-    if (!value.is_number() || !std::isfinite(value.as_double()) || std::abs(value.as_double()) > 8.0)
-        throw std::runtime_error("Measured exposure is outside the supported -8..8 EV range");
-    return value.as_double();
+    if (!g_engine || g_renderers) return;
+    spk_engine_destroy(g_engine);
+    g_engine = nullptr;
+    g_engine_resources.clear();
 }
 
-Renderer::Renderer() : impl_(new Impl()) {}
+Renderer::Renderer() : impl_(new Impl()) {
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    ++g_renderers;
+}
+
+#ifdef SPK_OFX_CUDA
+bool Renderer::render_device(const spk::ofx::DeviceFrame& frame, double time, const std::string& resources,
+                             const RenderSettings& settings, RenderQuality quality,
+                             RenderStats& stats, std::string& error) {
+    const auto start = diagnostics::Clock::now();
+    std::lock_guard<std::mutex> lock(g_engine_mutex);
+    RenderStats local;
+    local.engine_lock_wait_ms = diagnostics::milliseconds(start);
+    ensure_engine(resources);
+    validate_settings(settings);
+    auto& state = *impl_;
+    const bool fresh = !state.session || !state.device_source || !state.has_frame ||
+                       state.width != frame.width || state.height != frame.height;
+    if (fresh && state.session) {
+        spk_session_release(state.session);
+        state.session = nullptr;
+    }
+    state.has_frame = false;
+    const auto params = fresh ? full_params_json(settings) : settings_delta_json(state.settings, settings);
+    const auto tier = quality == RenderQuality::Preview ? "live" : "full";
+    spk::ofx::DeviceStats device;
+    if (!spk::ofx::render_device(g_engine, state.session, frame, params.c_str(), !fresh && state.time == time,
+                                 tier, settings.uses_float_output(), device, error)) {
+        if (state.session) spk_session_release(state.session);
+        state.session = nullptr;
+        return false;
+    }
+    state.time = time;
+    state.width = frame.width;
+    state.height = frame.height;
+    state.settings = settings;
+    state.device_source = state.has_frame = true;
+    local.transport = "cuda-vulkan";
+    local.opened_new_session = fresh;
+    local.replaced_frame = !fresh && device.changed;
+    local.tier = tier;
+    local.engine_width = device.width;
+    local.engine_height = device.height;
+    local.negative_was_cached = local.reprint = device.cached_negative;
+    local.open_ms = device.acquire_ms + device.prepare_ms;
+    local.engine_wall_ms = local.elapsed_ms = device.render_ms;
+    local.result_copy_ms = device.release_ms;
+    local.total_ms = diagnostics::milliseconds(start);
+    publish_render_stats(&stats, local);
+    return true;
+}
+#endif
 
 #ifdef SPEKTRALAB_CLIP_CACHE_PROBE
 std::string bridge_memory_report_for_probe() {
@@ -728,6 +842,7 @@ std::string bridge_memory_report_for_probe() {
 
 Renderer::~Renderer() {
     std::lock_guard<std::mutex> lock(g_engine_mutex);
+    --g_renderers;
     if (impl_->session) spk_session_release(impl_->session);
     impl_->session = nullptr;
 }
@@ -754,7 +869,7 @@ const std::vector<uint16_t>& Renderer::render_cached(const float* rgba_top,
                                                      RenderStats* stats,
                                                      std::string* open_json,
                                                      RenderQuality quality) {
-    if (settings.float_output)
+    if (settings.uses_float_output())
         throw std::runtime_error("float output requires render_view; the legacy vector API is RGBA16");
     const auto total_begin = std::chrono::steady_clock::now();
     const RenderView view = render_view(rgba_top, width, height, time, resources_dir, settings,
@@ -856,7 +971,7 @@ RenderView Renderer::render_view(const float* pixels,
         return cached_view();
     }
 
-    const bool new_session = !impl_->has_frame || !impl_->session ||
+    const bool new_session = !impl_->has_frame || !impl_->session || impl_->device_source ||
                              impl_->width != width || impl_->height != height;
     const bool new_frame = new_session || impl_->time != time || impl_->hash != hash;
     local_stats.opened_new_session = new_session;
@@ -909,7 +1024,7 @@ RenderView Renderer::render_view(const float* pixels,
         if (open_json) *open_json = open_reply.value ? open_reply.value : "";
 
         const Clock::time_point engine_begin = Clock::now();
-        if (rendered.run(render_session, tier_name, false, settings.float_output) != SPK_OK) {
+        if (rendered.run(render_session, tier_name, false, settings.uses_float_output()) != SPK_OK) {
             throw std::runtime_error(engine_error(
                 g_engine, preview ? "spk_render(live) failed" : "spk_render(full) failed"));
         }
@@ -930,7 +1045,7 @@ RenderView Renderer::render_view(const float* pixels,
         }
 
         const Clock::time_point engine_begin = Clock::now();
-        if (rendered.run(impl_->session, tier_name, true, settings.float_output) != SPK_OK) {
+        if (rendered.run(impl_->session, tier_name, true, settings.uses_float_output()) != SPK_OK) {
             throw std::runtime_error(engine_error(
                 g_engine, preview ? "spk_reprint(live) failed" : "spk_reprint(full) failed"));
         }
@@ -948,6 +1063,7 @@ RenderView Renderer::render_view(const float* pixels,
         throw std::runtime_error("render returned an unexpected RGBA16 layout");
 
     impl_->time = time;
+    impl_->device_source = false;
     impl_->width = width;
     impl_->height = height;
     impl_->hash = hash;

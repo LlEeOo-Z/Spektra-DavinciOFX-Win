@@ -249,7 +249,26 @@ double reference_decode(float value, uint32_t mode, float bt_breakpoint) {
                               : std::pow(v, double(563.0f / 256.0f));
     if (mode == 3) return value < bt_breakpoint ? v / 4.5
                         : std::pow((v + double(1.099f - 1.0f)) / double(1.099f), double(1.0f / 0.45f));
+    if (mode == 5) return value <= 0.02740668f ? v / 10.44426855
+                        : std::exp2(v / 0.07329248 - 7) - 0.0075;
     return v;
+}
+
+bool check_intermediate(Gpu* gpu, std::string& error) {
+    // Blackmagic Design, DaVinci Wide Gamut Intermediate v1.1, p.4.
+    // Independent published values catch matching mistakes in both directions.
+    const float linear[] = {-0.01f, 0, 0.18f, 1, 10, 40, 100, 0.00262409f, 200};
+    const std::vector<double> encoded = {-0.104443, 0, 0.336043, 0.513837, 0.756599,
+        0.903125, 1.0, 0.00262409 * 10.44426855, (std::log2(200.0075) + 7) * 0.07329248};
+    const float identity[] = {1,0,0, 0,1,0, 0,0,1};
+    const uint32_t meta[] = {3, 5};
+    auto input = gpu->upload(linear, sizeof linear, error);
+    auto matrix = gpu->upload(identity, sizeof identity, error);
+    auto output = output_buffer(gpu, encoded.size(), error);
+    return input && matrix && output &&
+        gpu->dispatch("spk_cctf_encode_matrix",
+            {Arg::buf(input), Arg::buf(matrix), Arg::inline_bytes(meta, 2), Arg::buf(output)}, 3, error) &&
+        check_values(gpu, output, encoded, "davinci_intermediate_encode", 6e-7, 0, error);
 }
 
 bool check_decode(Gpu* gpu, std::string& error) {
@@ -260,9 +279,11 @@ bool check_decode(Gpu* gpu, std::string& error) {
         std::nextafter(srgb_breakpoint, 0.0f), srgb_breakpoint,
         std::nextafter(srgb_breakpoint, 1.0f), 0.04045f, 0.081f,
         std::nextafter(bt_breakpoint, 0.0f), bt_breakpoint,
-        std::nextafter(bt_breakpoint, 1.0f), 0.18f, 0.5f, 1, 2, 8};
+        std::nextafter(bt_breakpoint, 1.0f), 0.18f, 0.5f, 1, 2, 8,
+        std::nextafter(0.02740668f, 0.0f), 0.02740668f, std::nextafter(0.02740668f, 1.0f),
+        0.336043f, 0.513837f, 0.756599f, 0.903125f};
     const uint32_t counts[] = {0, 1, 255, 256, 257, 1025};
-    for (uint32_t mode = 0; mode < 6; ++mode)
+    for (uint32_t mode = 0; mode < 7; ++mode)
         for (uint32_t count : counts) {
             std::vector<float> input(std::max(count, 1u));
             std::vector<double> expected(count);
@@ -274,7 +295,8 @@ bool check_decode(Gpu* gpu, std::string& error) {
             if (!input_buffer || !output ||
                 !gpu->dispatch("spk_cctf_decode", {Arg::buf(input_buffer), Arg::inline_bytes(meta, 2),
                                    Arg::buf(output)}, std::max(count, 1u), error) ||
-                !check_values(gpu, output, expected, "cctf_decode", 1e-7, 7e-7, error)) return false;
+                !check_values(gpu, output, expected, "cctf_decode", 1e-7,
+                              mode == 5 ? 8e-6 : 7e-7, error)) return false;
         }
     return true;
 }
@@ -287,7 +309,8 @@ int main(int argc, char** argv) {
     if (!gpu) { std::fprintf(stderr, "Vulkan device: %s\n", error.c_str()); return 1; }
     std::printf("Vulkan device: %s\n", gpu->device_name().c_str());
     if (!check_mul_glare_boost(gpu.get(), error) || !check_reduce(gpu.get(), error) ||
-        !check_bw(gpu.get(), error) || !check_edr(gpu.get(), error) || !check_decode(gpu.get(), error)) {
+        !check_bw(gpu.get(), error) || !check_edr(gpu.get(), error) ||
+        !check_intermediate(gpu.get(), error) || !check_decode(gpu.get(), error)) {
         std::fprintf(stderr, "pointwise: %s\n", error.c_str()); return 1;
     }
     std::printf("pointwise: %zu analytic/float64 cases, max abs error %.9g, "

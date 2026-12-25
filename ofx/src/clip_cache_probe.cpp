@@ -62,7 +62,6 @@ int main(int argc, char** argv) try {
     std::vector<float> first_input;
     uint64_t first_hash = 0;
     RenderSettings settings;
-    settings.auto_exposure = false;
     settings.halation_active = false;
     RenderStats stats;
     std::cout << "clip,frames,sessions,source_bytes,negative_bytes,live_output_bytes,input_bytes,render_ms,checksum\n";

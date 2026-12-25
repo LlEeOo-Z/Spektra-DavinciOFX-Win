@@ -5,6 +5,9 @@
 #include <memory>
 #include <string>
 #include <vector>
+#ifdef SPK_OFX_CUDA
+#include <spektrafilm/spk_ofx_transfer.hpp>
+#endif
 
 namespace spektralab { namespace ofx {
 
@@ -13,17 +16,32 @@ namespace spektralab { namespace ofx {
 // content key, not a persistent hash format.
 uint64_t input_row_hash(const float* rgba, size_t elements);
 
+// Belongs to one retained RGB allocation. Invalidate before other writes.
+struct PackedInputKey {
+    uint32_t width = 0, height = 0;
+    double time = 0;
+    uint64_t hash = 0;
+    bool opaque = false;
+};
+
 // Hash logical top-down OFX rows. When `flipped_top_down` is non-null, copy
 // each row there first and hash the hot destination. Large frames use at most
 // eight bounded tasks; row hashes are always combined in the original order.
 // `row_hash_scratch` is caller-owned retained storage, one entry per row.
 // With pack_rgb the destination is tightly packed RGB. The hash still uses
-// the original RGBA rows.
+// the original RGBA rows. Optional opaque reports exact 1.0 alpha on every
+// pixel of a packed input. Other layouts conservatively return false.
 uint64_t hash_ofx_rows(const float* const* rows_top_down,
                        uint32_t width, uint32_t height,
                        float* flipped_top_down,
                        std::vector<uint64_t>& row_hash_scratch,
-                       bool pack_rgb = false);
+                       bool pack_rgb = false, bool* opaque = nullptr,
+                       PackedInputKey* previous = nullptr, double time = 0);
+
+// Staged CUDA frames always copy the current alpha during presentation.
+// Only RGB changes invalidate the negative or a completed print.
+uint64_t staged_rgb_hash(const float* const* rows_top_down, uint32_t width, uint32_t height,
+                         std::vector<uint64_t>& scratch);
 
 // Convert a rendered RGBA16 view into logical top-down OFX RGBA32F rows,
 // preserving alpha from the corresponding original input rows. Row pointers
@@ -33,7 +51,7 @@ void convert_ofx_output_rows(float* const* output_rows_top_down,
                              const uint16_t* rendered_rgba16,
                              size_t rendered_row_stride_px,
                              const float* const* original_rows_top_down,
-                             uint32_t width, uint32_t height);
+                             uint32_t width, uint32_t height, bool opaque = false);
 
 struct StockOption {
     const char* value;
@@ -56,38 +74,45 @@ const StockOption& print_stock_for_choice(int film_index, int print_index);
 // reproduce this render; grain and glare stay disabled.
 extern const char* const kW1ParamsJson;
 
+// OFX choice indices are persisted by Resolve. Append, never reorder.
+enum class ScanMode { FollowWorking = 0, DesktopSRGB = 1, Grading = 2 };
+constexpr char kDwg[] = "DaVinci Wide Gamut";
+
 struct RenderSettings {
     std::string film_stock = "kodak_portra_400";
     std::string print_stock = "kodak_portra_endura";
-    // Linear working space at both ends of the engine. Rec.2020 avoids the
-    // narrower sRGB output gamut clipping saturated print colours.
+    // The two legacy modes are linear. DWG uses Intermediate at both ends.
     std::string working_color_space = "ITU-R BT.2020";
-    bool desktop_srgb_scan = false;
+    ScanMode scan = ScanMode::FollowWorking;
     double exposure_compensation_ev = 0.0;
     double print_exposure = 1.0;
-    bool auto_exposure = true;
     bool halation_active = true;
-    bool exposure_locked = false;
-    double locked_exposure_ev = 0.0;
     double y_filter_shift = 0.0;
     double m_filter_shift = 0.0;
     double halation_amount = 1.0;
     double halation_boost_ev = 0.0;
     double halation_scatter_amount = 1.0;
-    bool float_output = false; // opt-in; old projects retain RGBA16 output
-};
+    bool float_output = false;
 
-// Measures only this explicit reference frame. Does not retain pixels or
-// modify a Renderer. Store the returned EV in persistent OFX parameters.
-double measure_exposure(const float* rgba_top, uint32_t width, uint32_t height,
-                        const std::string& resources_dir, const RenderSettings& settings);
+    bool intermediate() const { return working_color_space == kDwg; }
+    bool uses_float_output() const {
+        return float_output || intermediate() || scan == ScanMode::Grading;
+    }
+    const char* scan_space() const { return scan == ScanMode::DesktopSRGB ? "sRGB" : ""; }
+    const char* mapping() const { return scan == ScanMode::Grading ? "off" : "cam16ucs"; }
+};
 
 enum class RenderQuality {
     Full,
     Preview,
 };
 
+// Called by OFX unload, outside DllMain, while the driver is still available.
+void shutdown_engine();
+
 struct RenderStats {
+    const char* transport = "cpu";
+    double staged_input_ms = 0.0, staged_output_ms = 0.0;
     double elapsed_ms = 0.0;       // engine-reported GPU/render time
     double hash_ms = 0.0;
     double engine_lock_wait_ms = 0.0;
@@ -124,7 +149,7 @@ struct RenderView {
 void convert_ofx_output_view(float* const* output_rows_top_down,
                              const RenderView& rendered,
                              const float* const* original_rows_top_down,
-                             uint32_t width, uint32_t height);
+                             uint32_t width, uint32_t height, bool opaque = false);
 
 // One renderer belongs to one OFX effect instance. Its session is retained so
 // print-only edits reuse the negative. The process-wide engine and its Vulkan
@@ -135,6 +160,11 @@ public:
     ~Renderer();
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
+#ifdef SPK_OFX_CUDA
+    // No host dereference of a CUDA pointer, including on failure.
+    bool render_device(const spk::ofx::DeviceFrame&, double time, const std::string& resources,
+                       const RenderSettings&, RenderQuality, RenderStats&, std::string& error);
+#endif
 
     std::vector<uint16_t> render(const float* rgba_top,
                                  uint32_t width,

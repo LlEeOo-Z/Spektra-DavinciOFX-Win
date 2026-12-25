@@ -34,9 +34,18 @@ inline std::atomic<unsigned long long>& callback_sequence() {
     return value;
 }
 
-inline const char* timing_log_path() {
-    static const char* path = std::getenv("SPEKTRALAB_OFX_TIMING_LOG");
-    return path && *path ? path : nullptr;
+inline const wchar_t* timing_log_path() {
+    // The host can change its environment after the first callback. Own a
+    // snapshot for this module instead of retaining a CRT environment pointer.
+    static const std::wstring path = [] {
+#ifdef SPEKTRALAB_OFX_TEST_ID
+        const auto* value = _wgetenv(L"SPEKTRALAB_OFX_TEST_TIMING_LOG");
+#else
+        const auto* value = _wgetenv(L"SPEKTRALAB_OFX_TIMING_LOG");
+#endif
+        return std::wstring(value ? value : L"");
+    }();
+    return path.empty() ? nullptr : path.c_str();
 }
 
 inline bool memory_logging_enabled() {
@@ -71,7 +80,7 @@ public:
                 double input_copy_ms, double output_ms, const RenderStats& stats,
                 uintptr_t instance, double fetch_ms, bool interactive, bool draft,
                 bool sequential, double scale_x, double scale_y) {
-        const char* path = timing_log_path();
+        const auto* path = timing_log_path();
         if (!path) return;
         // End before logging: concurrent writers must not inflate render time.
         const auto end = Clock::now();
@@ -80,18 +89,24 @@ public:
             "engine_ms,result_copy_ms,bridge_total_ms,output_ms,callback_total_ms,"
             "opened_new_session,result_cache_hit,active_at_entry,max_active,"
             "schema_version,run_id,instance,start_ms,end_ms,effect_lock_wait_ms,engine_lock_wait_ms,"
-            "fetch_ms,interactive,draft,sequential,scale_x,scale_y,engine_width,engine_height";
+            "fetch_ms,interactive,draft,sequential,scale_x,scale_y,engine_width,engine_height,"
+            "transport,negative_cached";
         std::lock_guard<std::mutex> lock(timing_log_mutex());
         // Never append new-width rows below an older header. Keep old logs and
         // route this schema to a sidecar when the requested path already exists.
-        std::string output_path(path);
-        std::ifstream existing(path);
-        std::string previous_header;
-        if (std::getline(existing, previous_header)) {
-            if (!previous_header.empty() && previous_header.back() == '\r') previous_header.pop_back();
-            if (previous_header != header) output_path += ".v2.csv";
-        }
-        std::ofstream out(output_path, std::ios::app);
+        static const std::wstring output_path = [path, header] {
+            std::wstring candidate(path);
+            for (unsigned i = 0; ; ++i) {
+                std::ifstream existing(candidate.c_str());
+                std::string first;
+                if (!std::getline(existing, first)) return candidate;
+                if (!first.empty() && first.back() == '\r') first.pop_back();
+                if (first == header) return candidate;
+                candidate = std::wstring(path) + L".v2" +
+                    (i ? L"." + std::to_wstring(i) : L"") + L".csv";
+            }
+        }();
+        std::ofstream out(output_path.c_str(), std::ios::app);
         if (!out) return;
         out.seekp(0, std::ios::end);
         if (out.tellp() == 0) {
@@ -111,9 +126,10 @@ public:
             << std::chrono::duration<double, std::milli>(end.time_since_epoch()).count() << ','
             << effect_lock_wait_ms_ << ',' << stats.engine_lock_wait_ms << ',' << fetch_ms << ','
             << interactive << ',' << draft << ',' << sequential << ',' << scale_x << ',' << scale_y << ','
-            << stats.engine_width << ',' << stats.engine_height << '\n';
+            << stats.engine_width << ',' << stats.engine_height << ',' << stats.transport << ','
+            << stats.negative_was_cached << '\n';
         if (!stats.memory_json.empty()) {
-            std::ofstream memory(output_path + ".memory.jsonl", std::ios::app);
+            std::ofstream memory((output_path + L".memory.jsonl").c_str(), std::ios::app);
             memory << "{\"run_id\":\"" << run_id() << "\",\"sequence\":" << sequence_
                    << ",\"report\":" << stats.memory_json << "}\n";
         }

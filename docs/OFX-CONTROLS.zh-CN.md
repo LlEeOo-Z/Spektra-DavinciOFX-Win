@@ -1,15 +1,21 @@
 # OFX 控件与 CST 接线
 
-## 镜头曝光锁定
+## 确认版本与加速方式
 
-停在镜头中具有代表性的一帧，点击 **Meter Current Frame and Lock**。
-插件测量输入帧，把 EV 和 **Use Locked Exposure** 写进项目参数，并作为一次 Undo 操作提交。
-之后跳帧、播放或导出都在原有自动曝光阶段应用此 EV，不再逐帧测光。
-Camera EV 仍是独立调整；关闭 Use Locked Exposure 后恢复 Auto Exposure 开关决定的行为。
-重新点击按钮会重新测量，失败不会覆盖已有锁定值。Locked Meter EV 也可手动修改。
+从 0.24 起，停在已渲染的画面，点击 **检查输入／CST 接线**。弹窗显示版本和当前效果上一次成功渲染的传输方式。
 
-每个镜头使用独立的插件实例。锁定值不是对素材或时间线自动识别的“镜头范围”。
-更换源素材、上游曝光或 CST 后重新测光。锁定不会修改胶片曲线或相纸响应。
+| 显示 | 含义 |
+|---|---|
+| CUDA 与 Vulkan 显存直传 | 同卡交换图像，避免完整画面来回经过主存 |
+| 通过主存中转 CUDA 图像 | 宿主交付 CUDA 帧，插件用主存过渡 |
+| 主存图像和 Vulkan 引擎 | 宿主交付普通主存图像，胶片引擎仍用显卡 |
+| 尚无成功渲染记录 | 先让这个效果实际处理一帧 |
+
+这三种方式共用相同的胶片与印相计算。无需为了加速改 CST、扫描目标或输出精度。输入检查只抽查 81 个像素，无法判断上游 CST 是否正确。
+
+## 手动曝光与旧工程
+
+0.25 移除了逐帧测光和测光锁定。胶片曝光默认 0 EV。前置曝光改变底片落在曲线上的位置，反差会随之变化。要调整成片亮度和影调，请在插件后、输出变换前调色。旧工程若用过自动或锁定曝光，请先备份工程，用副本核对画面。需要原效果时保留旧插件与原工程。
 
 ## 印相色彩
 
@@ -38,7 +44,9 @@ Camera EV 仍是独立调整；关闭 Use Locked Exposure 后恢复 Auto Exposur
 
 ## 色彩空间接线
 
-插件只接受并返回所选工作原色下的 **scene-linear float RGBA**，没有内置 log 解码或显示变换。
+只有实际节点信号为 DaVinci Wide Gamut / DaVinci Intermediate 时，才可选同名输入／输出空间直接接入。手动 YRGB 可用素材 CST → DWG/Intermediate → SpektraLab → 调色 → 输出 CST。由 RCM 管理输出时避免重复变换。Fusion 可能使用线性光，不能只看时间线名称。
+
+「调色优先」跳过扫描末端的 CAM16 色域和亮度压缩。选择它或 DWG 都强制输出 32 位浮点。胶片和相纸曲线仍生效，已经饱和的细节无法还原。默认仍为 Rec.2020 Linear 和跟随工作空间。
 
 ### 手动 DaVinci YRGB
 
@@ -52,18 +60,9 @@ Camera EV 仍是独立调整；关闭 Use Locked Exposure 后恢复 Auto Exposur
 输入变换应保留场景高光；不要在插件之前为了显示而压缩高光。是否启用 tone/gamut mapping
 需按完整工作流决定，不能把某一 CST 预设当通用解码。输入不能误填为摄像机没有使用的 log 曲线。
 
-### RCM：例如 DaVinci Wide Gamut / Intermediate 节点空间
+### RCM
 
-```text
-RCM 输入变换 → DWG / Intermediate
-→ CST：DWG / Intermediate → Rec.2020 / Linear
-→ SpektraLab
-→ CST：Rec.2020 / Linear → DWG / Intermediate
-→ RCM 输出变换
-```
-
-不要在回到 DWG/Intermediate 的位置再做一遍 Rec.709 显示变换。节点的实际工作空间可能被单独覆盖，
-需要核对实际设置，不能只看项目名称。
+核对节点实际收到的信号。若为 DWG/Intermediate，可直接使用相同模式，后置调色后交给项目输出。若为线性信号，应匹配原色和 Linear，必要时通过 CST 来回转换。见[实测限制](OFX-025-GRADING.zh-CN.md)。
 
 ### ACES：例如 ACEScct 节点空间
 
@@ -80,13 +79,16 @@ ACES 输入变换 → ACEScct / AP1
 Legacy 工作空间要求两端 **Rec.709 原色 / Linear**；选项中的 sRGB 指原色兼容，不代表 sRGB gamma。
 不能把 sRGB 编码像素直接送入。负值或高于 1 的线性值本身不是接线错误。
 
-**扫描目标色域**从 0.22 起单独设置。默认「跟随工作空间」沿用原先的扫描方式。
+**印相扫描**从 0.22 起单独设置。默认「跟随工作空间」沿用原先的扫描方式。
 选择「匹配桌面版 sRGB」时，扫描和 CAM16 使用 sRGB 色域，再把线性结果转换回所选工作空间。
 例如保留 Rec.2020 Linear 工作空间时，前后 CST 仍按 Rec.2020 Linear 接线。
 桌面版成片的整体观感也取决于印相材料和最终显示变换。[原版对照与复跑](OFX-FILM-SWITCH.zh-CN.md)
 
+- **对齐桌面版 SDR 的换片观感。** 保留 Rec.2020 Linear 的前后接线，先固定相纸，再选「匹配桌面版 sRGB」。实测从 Pro 400H 换到 Vision3 500T 时，饱和蓝区域的色相变化由 −0.95° 调整至 −0.29°，桌面版是 −0.33°。已有工程要沿用原画面，或项目需要按工作空间做宽色域扫描，保留「跟随工作空间」。
+- **让印相材料随胶片切换。** 保持扫描目标，选择「匹配胶片的印相材料」，并查看胶片下方的实际材料。银杏素材中的 Vision3 500T 改用 Kodak 2383 后，叶片区域相对 Portra Endura 的变化约为 5.5–5.7 ΔE76。Portra 400 在这两种设置下都用 Portra Endura，三帧输出均逐像素一致。想专看胶片差别时可以继续固定同一相纸。[实际工程复测](OFX-FILM-SWITCH.zh-CN.md#2026-12-11-开发机实际工程复测)
+
 面板内 **Check Input / CST Guide** 只检查 float RGBA、非空画面和 81 点有限值抽样，
-并提示当前线性合同。它不能读取 CST 节点设置，也不能从像素识别真实 gamma/gamut；
+并提示当前输入输出空间与精度。它不能读取 CST 节点设置，也不能从像素识别真实 gamma/gamut；
 检查通过不代表颜色已被数值验证。抽样也不保证整帧没有 NaN。
 取图遵守 [OpenFX 用户编辑回调的图像生命周期](https://openfx.readthedocs.io/en/latest/Reference/ofxImageClip.html)。
 

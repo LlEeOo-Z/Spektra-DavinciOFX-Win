@@ -9,21 +9,32 @@ are on `main`. [中文插件介绍](../docs/OFX-INTRO.zh-CN.md)
 Use 64-bit Visual Studio 2022 with C++ desktop development, CMake 3.20 or
 later, the Vulkan SDK for headers and `glslangValidator`, and a Vulkan-capable
 graphics driver to render. Run from the repository root in PowerShell.
+For the 0.25 accelerated build set `$sdk` to the NVIDIA CUDA Toolkit root that
+contains `include/cuda.h` and `lib/x64/cuda.lib`. The plug-in uses the driver
+API and delay-loads nvcuda.dll. Users do not need the SDK. Set `$sdk = ''`
+for a host-memory-only build. Keep the SDK option consistent in both trees.
 
 ```powershell
-cmake -S engine -B build/windows -G "Visual Studio 17 2022" -A x64 -DSPEKTRALAB_REQUIRE_VULKAN=ON -DSPEKTRALAB_BUILD_NATIVE_RAW=OFF
-cmake --build build/windows --config Release --target spektralab_engine
-cmake -S ofx -B ofx/build -G "Visual Studio 17 2022" -A x64
+$sdk = $env:CUDA_PATH
+$engine = Join-Path $PWD 'build/windows-ofx025'
+cmake -S engine -B $engine -G "Visual Studio 17 2022" -A x64 "-DSPEKTRALAB_CUDA_ROOT=$sdk" -DSPEKTRALAB_REQUIRE_VULKAN=ON -DSPEKTRALAB_BUILD_NATIVE_RAW=OFF -DBUILD_TESTING=OFF
+cmake --build $engine --config Release --target spektralab_engine
+cmake -S ofx -B ofx/build -G "Visual Studio 17 2022" -A x64 "-DSPEKTRALAB_CUDA_ROOT=$sdk" "-DSPEKTRALAB_ENGINE_BUILD=$engine" "-DSPEKTRALAB_ENGINE_RESOURCES=$engine/resources" -DSPEKTRALAB_OFX_TEST_ID=OFF
 cmake --build ofx/build --config Release --target SpektraLab
 ```
 
 The bundle is at `ofx/build/bundle/SpektraLab.ofx.bundle`. Close Resolve, then
 run the deployment script from an administrator PowerShell in the repository
-root. It checks the installed binary against the source bundle.
+root. The script checks the complete staging tree, moves an existing bundle
+outside the scan directory and verifies the replacement. Use `-VerifyOnly`
+to inspect the source or `-VerifyInstalled` to compare it to the installation
+without installing anything.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\ofx\deploy.ps1"
 ```
+
+0.25 removes auto exposure and saved locks. Check old grades on project copies. Select DWG / Intermediate only on nodes receiving that encoding. Grading skips CAM16 compression. Both options force float32. [Resolve checks](../docs/OFX-025-GRADING.zh-CN.md)
 
 Add **SpektraLab Film** in Resolve. With the default mode, convert the input
 from its actual gamut and transfer function to Rec.2020 Linear before the
@@ -43,11 +54,81 @@ python ofx/tools/load_probe.py
 
 The first probe verifies the plug-in identity, the second checks CPU output
 layouts, and the third renders synthetic frames on Vulkan through the OFX
-bridge. Resolve delivers CPU float RGBA frames to the bridge, which runs the
-engine on its own Vulkan device and writes back CPU float RGBA. Keep
+bridge. CPU input and CUDA input both run the same Vulkan film model. Keep
 standalone bridge timings separate from Resolve playback and export timings.
 See the [handoff](../docs/PROJECT-HANDOFF.zh-CN.md) for measured configurations
 and the [project log](PLAN.md) for remaining host validation.
+
+### Device transfers and release checks
+
+In Resolve, render a frame then use **Check Input / CST Guide** to see the
+version and most recent successful transfer. `cuda-vulkan` uses same-device
+copies through an exported buffer. `cuda-staged` uses pinned host memory.
+`cpu` means host-supplied rows. To diagnose an issue set one variable before
+launch. `SPEKTRALAB_OFX_CUDA=staged` forces staging of CUDA frames.
+`SPEKTRALAB_OFX_CUDA=0` also declines CUDA at describe time. A host with
+cached capabilities may still deliver CUDA frames, which will be staged.
+`SPEKTRALAB_OFX_IIR_PREFETCH=0` selects the original IIR shader independently.
+
+Use a separate build directory and `-DSPEKTRALAB_OFX_TEST_ID=ON` for
+side-by-side tests. Only the test ID reads `SPEKTRALAB_OFX_TEST_TIMING_LOG`.
+Never deploy SpektraLabTest or the optional SpektraCudaProbe passthrough.
+The hardware gate below uses two generated frames and a local 3840×2160
+planar float32 GBR photo. Pick a new baseline path with 5 GB free. It compares
+all RGBA bits and checks output padding, both strides and two CUDA streams.
+
+```powershell
+cmake --build ofx/build --config Release --target spektralab_ofx_cuda_transfer_probe
+$probe = 'ofx/build/Release/spektralab_ofx_cuda_transfer_probe.exe'
+$resources = 'ofx/build/bundle/SpektraLab.ofx.bundle/Contents/Resources/engine'
+$photo = 'ofx/build/headroom-013-20261117/photo.gbrpf32'
+$ref = "ofx/build/reference-$(Get-Date -Format yyyyMMdd-HHmmss).raw"
+$env:SPEKTRALAB_OFX_CUDA = '1'
+& $probe $resources --stress-upload 2000
+if ($LASTEXITCODE) { throw 'stream ordering failed' }
+$env:SPEKTRALAB_OFX_IIR_PREFETCH = '0'
+& $probe $resources $photo --capture $ref
+if ($LASTEXITCODE) { throw 'capture failed' }
+$env:SPEKTRALAB_OFX_IIR_PREFETCH = '1'
+& $probe $resources $photo --compare $ref
+if ($LASTEXITCODE) { throw 'direct comparison failed' }
+$env:SPEKTRALAB_OFX_CUDA = 'staged'
+& $probe $resources --stress-upload 1200
+if ($LASTEXITCODE) { throw 'staged ordering failed' }
+& $probe $resources $photo --compare $ref
+if ($LASTEXITCODE) { throw 'staged comparison failed' }
+```
+
+Run this in a dedicated PowerShell and close it before normal use. The probe
+records an event after uploading its fixture and filling the output padding.
+The two non-blocking test streams wait on this event before consuming either
+buffer. With `--stress-upload` the source RGB is constant, the alpha and
+stride directions change, and every RGBA component is compared on each call.
+
+`python ofx/tools/package_windows.py` (Python 3.10+) checks the standard ID,
+compares the bundled resources to the source data and compiled shaders, and
+builds a new ZIP with hashes, source and licenses under `ofx/build/packages`.
+Use `--output` for a different filename. Existing packages are preserved.
+
+### Fixed-frame edit probe
+
+Build `spektralab_ofx_headroom_performance` and supply a 3840×2160 linear
+Rec.2020 planar GBR float32 photo. Repeat with `--verify` for separate
+whole-output fingerprints and `--desktop-srgb` for the desktop scan target.
+
+```powershell
+$resources = 'ofx/build/bundle/SpektraLab.ofx.bundle/Contents/Resources/engine'
+$photo = 'ofx/build/headroom-013-20261117/photo.gbrpf32'
+foreach ($edit in 'print','filter','exposure','film') {
+    & 'ofx/build/Release/spektralab_ofx_headroom_performance.exe' $resources $photo --prepared-rgb --stock-defaults --iterations 22 --edit $edit
+}
+```
+
+Iteration 0 includes startup. Iterations 1–20 change print exposure, yellow
+filter shift, camera exposure or film at fixed time. The last row restores
+full quality at the last setting. Inspect `negative_cached` separately from
+`cache_hit`. With `--full-only`, every iteration is a full-resolution edit.
+The probe excludes host image fetch and display latency.
 
 ## GPU memory and Resolve performance
 
@@ -67,7 +148,14 @@ $env:SPEKTRALAB_OFX_TIMING_LOG = Join-Path $env:TEMP "spektralab-$(Get-Date -For
 Start-Process -FilePath $resolveExe
 ```
 
-Use a new log per process and match the source clip, timeline, node settings,
+Use a new log per process. If an old header is present the writer selects a
+separate `.v2.csv` or numbered sidecar. Inspect `transport` and `negative_cached`
+for each run. A missing field in a 0.22 log is unknown. For GPU delivery
+`open_ms` includes input handoff and preparation, `engine_ms` includes the
+presentation shader, and `result_copy_ms` covers submission of output work.
+Zero CPU copy time does not imply zero GPU transfer time.
+
+Match the source clip, timeline, node settings,
 cache policy and render range across versions. For an export, record Resolve's
 elapsed time and output frame count. For 4K60 playback, record Resolve's viewer
 FPS and whether the callbacks actually ran at full 3840×2160 resolution. Use
@@ -102,6 +190,19 @@ allowed increase in callback time. This example allows a 5% increase.
 ```powershell
 python ofx/tools/analyze_timing.py candidate.csv --baseline baseline.csv --max-regression-percent 5
 ```
+
+For non-overlapping Fusion clips with local times starting at zero, add
+`--clip-frames 16` when each instance supplies exactly 16 frames. To check
+the movie as well, install PyAV and use the job manifests described in
+[check_resolve_export.py](tools/check_resolve_export.py). The checker requires
+full callbacks, correct frame counts, dimensions, rates and timestamps.
+
+```powershell
+python ofx/tools/check_resolve_export.py --clip-frames 16 --require-equal baseline.json candidate.json
+```
+
+See [0.24 local acceptance](../docs/OFX-024-PERFORMANCE.zh-CN.md) for results
+and conditions. The decoded video check complements the float EXR comparison.
 
 The comparison requires one full-resolution callback per timeline frame and
 matching frame times, dimensions and host modes. It pairs frames where both

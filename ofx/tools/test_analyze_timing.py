@@ -14,6 +14,35 @@ def export_sample(run, frame, ms=50, **fields):
 
 
 class TimingTests(unittest.TestCase):
+    def test_local_times_require_explicit_equal_clip_lengths(self):
+        def clips(run, ids):
+            return [export_sample(run, t, instance=i) for i in ids for t in (1, 0, 2)]
+        a = clips("a", ("14", "62"))
+        b = clips("b", ("221", "130"))
+        with self.assertRaisesRegex(ValueError, "one full-resolution callback"):
+            compare_full_render(a, b)
+        report = compare_full_render(a, b, clip_frames=3)
+        self.assertEqual(report["matched_warm_callbacks"], 6)
+        b[1]["negative_cached"] = "1"
+        report = compare_full_render(a, b, clip_frames=3)
+        self.assertEqual(report["matched_warm_callbacks"], 5)
+        self.assertEqual(report["candidate_excluded"]["negative_reuse"], 1)
+        for invalid in [b[:-1], b + [b[1]], [*b[:3], *b[4:], dict(b[3], time="4")]]:
+            with self.assertRaises(ValueError):
+                compare_full_render(a, invalid, clip_frames=3)
+
+    def test_transport_and_cache_diagnostics(self):
+        def row(t, **kwargs):
+            fields = dict.fromkeys(STAGES, "1")
+            fields.update(kwargs)
+            return export_sample("a", t, instance="5", start_ms=str(t), end_ms=str(t+1), **fields)
+        rows = [row(0), row(1, transport="cuda-vulkan", negative_cached="1"),
+                row(2, transport="cuda-staged", negative_cached="0")]
+        result = summarize(rows, 1)[0]
+        self.assertEqual(result["transport_counts"], {"unreported": 1, "cuda-vulkan": 1, "cuda-staged": 1})
+        self.assertEqual(result["negative_reuse"], 1)
+        self.assertEqual(result["windows"][0]["transport_counts"], result["transport_counts"])
+
     def test_memory_pairs_by_run_and_sequence(self):
         row = export_sample("a", 60, sequence="7", start_ms="100", end_ms="150")
         pool = dict.fromkeys(("vulkan_local_capacity_bytes", "vulkan_local_budget_bytes",

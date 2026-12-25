@@ -40,7 +40,7 @@ std::vector<uint16_t> legacy_resize(const RenderView& src, uint32_t w, uint32_t 
     return result;
 }
 
-void check(uint32_t sw, uint32_t sh, uint32_t w, uint32_t h) {
+void check(uint32_t sw, uint32_t sh, uint32_t w, uint32_t h, bool opaque = false) {
     const uint32_t source_stride = sw + 3;
     const size_t host_stride = size_t(w) * 4 + 11;
     std::vector<uint16_t> source(size_t(source_stride) * sh * 4, 54321);
@@ -59,7 +59,7 @@ void check(uint32_t sw, uint32_t sh, uint32_t w, uint32_t h) {
         outputs[y] = actual.data() + size_t(h - 1 - y) * host_stride;
         references[y] = expected.data() + size_t(h - 1 - y) * host_stride;
         for (uint32_t x = 0; x < w; ++x)
-            original[size_t(y) * host_stride + x * 4 + 3] = float((x + 3 * y) % 23) / 7.0f - 0.5f;
+            original[size_t(y) * host_stride + x * 4 + 3] = opaque ? 1.0f : float((x + 3 * y) % 23) / 7.0f - 0.5f;
     }
     const auto resized = legacy_resize(view, w, h);
     // Independent scalar reference, including the original division/rounding.
@@ -68,8 +68,9 @@ void check(uint32_t sw, uint32_t sh, uint32_t w, uint32_t h) {
             references[y][4*x+c] = resized[(size_t(y)*w+x)*4+c] / 65535.0f;
         references[y][4*x+3] = inputs[y][4*x+3];
     }
-    convert_ofx_output_view(outputs.data(), view, inputs.data(), w, h);
-    if (actual != expected) throw std::runtime_error("fused preview changed RGB/alpha or row padding");
+    convert_ofx_output_view(outputs.data(), view, inputs.data(), w, h, opaque);
+    if (std::memcmp(actual.data(), expected.data(), expected.size() * sizeof(float)))
+        throw std::runtime_error("fused preview changed RGB/alpha or row padding");
 }
 
 void check_full_output(bool floating) {
@@ -127,7 +128,51 @@ int main() {
             for (size_t x = 0; x < 5; ++x)
                 if (std::memcmp(packed + 1 + row * 15 + x * 3, rows[row] + x * 4, 3 * sizeof(float)))
                     throw std::runtime_error("packed input changed RGB bits");
+        // A single non-opaque alpha in any SIMD lane or scalar tail must
+        // keep the original alpha, including values one ULP below 1.
+        float rgba[40];
+        std::fill_n(rgba, 40, 1.0f);
+        const float* alpha_rows[] = {rgba + 20, rgba};
+        const auto staged = spektralab::ofx::staged_rgb_hash(alpha_rows, 5, 2, hashes);
+        for (int k=0; k<40; ++k) {
+            rgba[k] = -0.0f;
+            const auto key = spektralab::ofx::staged_rgb_hash(alpha_rows, 5, 2, hashes);
+            if ((key == staged) != (k%4 == 3))
+                throw std::runtime_error("staged RGB key ignored colour or included alpha");
+            rgba[k] = 1.0f;
+        }
+        for (int pixel = -1; pixel < 10; ++pixel) {
+            if (pixel >= 0) rgba[4*pixel+3] = std::nextafter(1.0f, 0.0f);
+            bool opaque = false;
+            hash_ofx_rows(alpha_rows, 5, 2, packed + 1, hashes, true, &opaque);
+            if (opaque != (pixel < 0)) throw std::runtime_error("incorrect packed alpha classification");
+            if (pixel >= 0) rgba[4*pixel+3] = 1.0f;
+        }
+        // Reuse must not hide edits upstream of the OFX at the same time.
+        PackedInputKey key;
+        auto check_repack = [&]() {
+            bool opaque = false, expected_opaque = false;
+            float expected[30];
+            const auto reference = hash_ofx_rows(alpha_rows, 5, 2, expected, hashes, true, &expected_opaque);
+            const auto actual = hash_ofx_rows(alpha_rows, 5, 2, packed + 1, hashes, true, &opaque, &key, 42);
+            if (reference != actual || opaque != expected_opaque ||
+                std::memcmp(expected, packed + 1, sizeof(expected)))
+                throw std::runtime_error("stale same-time RGB or alpha");
+        };
+        check_repack();
+        check_repack();
+        for (auto& component : rgba) {
+            component = -0.0f;
+            check_repack();
+            component = 1.0f;
+            check_repack();
+        }
         using namespace spektralab::ofx::ui;
+        if (render_info("cuda-vulkan", true).find(u8"显存直传") == std::string::npos ||
+            render_info("cuda-staged", false).find("host memory") == std::string::npos ||
+            render_info("cpu", true).find(u8"主存") == std::string::npos ||
+            render_info(nullptr, false).find("No completed") == std::string::npos)
+            throw std::runtime_error("missing render diagnostics");
         if (!chinese_preferences("<Language>zh_CN</Language>", false) ||
             !chinese_preferences("<Language>Chinese (Traditional)</Language>", false) ||
             !chinese_preferences("<Language>auto</Language>", true) ||
@@ -145,6 +190,7 @@ int main() {
         check(17, 11, 17, 11);
         check(43, 31, 17, 9);
         check(960, 540, 1920, 1080);
+        check(960, 540, 3840, 2160, true);
         check(960, 506, 5120, 2700);
         check_full_output(false);
         check_full_output(true);
@@ -180,7 +226,7 @@ int main() {
             for(uint32_t y=0;y<h;++y) for(size_t i=w*4;i<host;++i)
                 if(out[size_t(y)*host+i]!=-888) throw std::runtime_error("float output wrote row padding");
         }
-        std::cout << "OFX output probe OK: 9 layouts, exact RGB/alpha, padded/reversed rows\n";
+        std::cout << "OFX output probe OK: 10 layouts, exact RGB/alpha, padded/reversed rows\n";
         std::cout << "Float output OK: negative/near-black/superwhite/nonfinite, full/preview, alpha/padding/orientation; UI language cases OK\n";
         return 0;
     } catch (const std::exception& e) {

@@ -346,6 +346,13 @@ NATIVE_ONLY = {
 }
 
 
+if sys.platform == "win32":
+    NATIVE_ONLY["output_gamut_compression"] = {
+        "path": "io.output_gamut_compress.algorithm", "type": "str", "layer": "print",
+        "default": "cam16ucs", "live": False, "range": None,
+    }
+
+
 def close(a, b, tol=1e-12) -> bool:
     if isinstance(a, bool) or isinstance(b, bool):
         return bool(a) == bool(b)

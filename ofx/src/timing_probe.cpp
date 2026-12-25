@@ -9,6 +9,12 @@ int main() {
         std::cerr << "Set SPEKTRALAB_OFX_TIMING_LOG to a new test CSV path\n";
         return 2;
     }
+    const std::wstring path(timing_log_path());
+    if (_wputenv_s(L"SPEKTRALAB_OFX_TIMING_LOG", L"") ||
+        !timing_log_path() || path != timing_log_path()) {
+        std::cerr << "Timing destination changed after host environment update\n";
+        return 1;
+    }
     RenderStats stats;
     stats.engine_width = 960;
     stats.engine_height = 540;

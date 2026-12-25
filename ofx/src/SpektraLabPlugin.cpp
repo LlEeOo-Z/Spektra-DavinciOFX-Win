@@ -3,11 +3,15 @@
 #include "effect_frame_cache.hpp"
 #include "ofx_timing.hpp"
 #include "ui_language.hpp"
+#ifdef SPK_OFX_CUDA
+#include "cuda_adapter.hpp"
+#endif
 
 #include <ofxsImageEffect.h>
 #include <ofxsParam.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -30,7 +34,6 @@ const char* const kScanGamutParam = "scan_gamut";
 const char* const kFilmStockParam = "film_stock";
 const char* const kPrintStockParam = "print_stock";
 const char* const kResolvedPrintStockParam = "resolved_print_stock";
-const char* const kAutoExposureParam = "auto_exposure";
 const char* const kExposureParam = "exposure_compensation_ev";
 const char* const kPrintExposureParam = "print_exposure";
 const char* const kHalationParam = "halation_active";
@@ -40,15 +43,14 @@ bool chinese_ui() {
     return host && spektralab::ofx::ui::resolve_chinese(host->hostName);
 }
 
-std::string resource_directory() {
-    if (const char* override_dir = std::getenv("SPEKTRALAB_OFX_RESOURCES")) {
+std::wstring module_resources() {
+    if (const auto* override_dir = _wgetenv(L"SPEKTRALAB_OFX_RESOURCES")) {
         if (*override_dir) return override_dir;
     }
-#ifdef _WIN32
     HMODULE module = nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(&resource_directory), &module)) {
+                            reinterpret_cast<LPCWSTR>(&module_resources), &module)) {
         throw std::runtime_error("cannot locate the SpektraLab OFX module");
     }
     std::wstring path(32768, L'\0');
@@ -68,23 +70,28 @@ std::string resource_directory() {
     }
     path.resize(contents_separator);
     path += L"\\Resources\\engine";
+    return path;
+}
 
-    // The C ABI takes a narrow path. CP_ACP matches the MSVC runtime's narrow
-    // file APIs; the standard deployment location is ASCII in any case.
-    const int byte_count = WideCharToMultiByte(CP_ACP, 0, path.data(), int(path.size()),
+std::string resource_path_utf8(const std::wstring& path) {
+    // The engine opens UTF-8 paths. An ANSI conversion loses user names
+    // and directory names outside the system code page.
+    const int byte_count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, path.data(), int(path.size()),
                                                nullptr, 0, nullptr, nullptr);
     if (byte_count <= 0) {
         throw std::runtime_error("cannot convert the engine resource path");
     }
     std::string result(size_t(byte_count), '\0');
-    if (WideCharToMultiByte(CP_ACP, 0, path.data(), int(path.size()), &result[0],
+    if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, path.data(), int(path.size()), &result[0],
                             byte_count, nullptr, nullptr) != byte_count) {
         throw std::runtime_error("cannot convert the engine resource path");
     }
     return result;
-#else
-    throw std::runtime_error("W2 currently supports Windows only");
-#endif
+}
+
+const std::string& resource_directory() {
+    static const auto path = resource_path_utf8(module_resources());
+    return path;
 }
 
 std::string stock_value(const spektralab::ofx::StockOption* options, size_t count, int index) {
@@ -105,12 +112,9 @@ public:
         film_stock_ = fetchChoiceParam(kFilmStockParam);
         print_stock_ = fetchChoiceParam(kPrintStockParam);
         resolved_print_stock_ = fetchStringParam(kResolvedPrintStockParam);
-        auto_exposure_ = fetchBooleanParam(kAutoExposureParam);
         exposure_ = fetchDoubleParam(kExposureParam);
         print_exposure_ = fetchDoubleParam(kPrintExposureParam);
         halation_ = fetchBooleanParam(kHalationParam);
-        locked_ = fetchBooleanParam("exposure_locked");
-        locked_ev_ = fetchDoubleParam("locked_exposure_ev");
         yellow_ = fetchDoubleParam("y_filter_shift");
         magenta_ = fetchDoubleParam("m_filter_shift");
         halo_area_ = fetchDoubleParam("halation_amount");
@@ -127,12 +131,12 @@ public:
             param->setLabels(zh ? row.zh : row.en, zh ? row.zh : row.en, zh ? row.zh : row.en);
             param->setHint(zh ? row.hint_zh : row.hint_en);
         }
-        output_precision_->setOption(0, zh ? u8"传统 16 位（0～1）" : "Legacy 16-bit (0-1)");
-        output_precision_->setOption(1, zh ? u8"浮点 32 位（调色）" : "Float32 (Grading)");
-        working_color_space_->setOption(0, zh ? u8"Rec.2020（线性）" : "Rec.2020 (Linear)");
-        working_color_space_->setOption(1, zh ? u8"Rec.709／sRGB（线性，传统）" : "Rec.709 / sRGB (Linear, legacy)");
         for (int i = 0; i < 2; ++i)
+            output_precision_->setOption(i, spektralab::ofx::ui::precision_label(i, zh));
+        for (int i = 0; i < 3; ++i) {
+            working_color_space_->setOption(i, spektralab::ofx::ui::working_label(i, zh));
             scan_gamut_->setOption(i, spektralab::ofx::ui::scan_gamut_label(i, zh));
+        }
         print_stock_->setOption(int(spektralab::ofx::kPrintStockOptionCount),
                                 spektralab::ofx::ui::matching_print_label(zh));
         fetchStringParam("color_wiring_guide")->setValue(spektralab::ofx::ui::guide(zh));
@@ -166,7 +170,7 @@ public:
         const OfxRectI db = output->getBounds();
         const uint32_t width = uint32_t(sb.x2 - sb.x1);
         const uint32_t height = uint32_t(sb.y2 - sb.y1);
-        if (width == 0 || height == 0 || db.x2 - db.x1 != int(width) ||
+        if (sb.x2 <= sb.x1 || sb.y2 <= sb.y1 || db.x2 - db.x1 != int(width) ||
             db.y2 - db.y1 != int(height)) {
             OFX::throwSuiteStatusException(kOfxStatErrUnsupported);
         }
@@ -176,6 +180,32 @@ public:
         const auto quality = (args.interactiveRenderStatus || args.renderQualityDraft)
                                  ? spektralab::ofx::RenderQuality::Preview
                                  : spektralab::ofx::RenderQuality::Full;
+        if (args.cudaEnabled) {
+#ifdef SPK_OFX_CUDA
+            const spk::ofx::DeviceFrame device{source->getPixelData(), output->getPixelData(),
+                args.cudaStream, width, height, source->getRowBytes(), output->getRowBytes()};
+            auto frame = frame_cache_.acquire();
+            spektralab::ofx::RenderStats stats;
+            std::string error;
+            const auto& resources = resource_directory();
+            frame->cuda.render(frame->renderer, device, args.time, resources, settings, quality, stats, error);
+            if (!error.empty()) {
+                if (const auto* log = spektralab::ofx::diagnostics::timing_log_path()) {
+                    std::lock_guard<std::mutex> lock(spektralab::ofx::diagnostics::timing_log_mutex());
+                    std::ofstream((std::wstring(log) + L".fallback.txt").c_str(), std::ios::app)
+                        << args.time << " " << error << '\n';
+                }
+            }
+            last_transport_ = stats.transport;
+            timing.finish(width, height, quality, stats.staged_input_ms, stats.staged_output_ms,
+                          stats, reinterpret_cast<uintptr_t>(this),
+                          fetch_ms, args.interactiveRenderStatus, args.renderQualityDraft,
+                          args.sequentialRenderStatus, args.renderScale.x, args.renderScale.y);
+            return;
+#else
+            OFX::throwSuiteStatusException(kOfxStatErrUnsupported);
+#endif
+        }
         // OFX pixel coordinates start at the lower-left. Resolve row pointers
         // on the callback thread. CPU workers pack and hash disjoint rows,
         // preserving the host's original alpha for output.
@@ -199,9 +229,11 @@ public:
                 input_bottom_up = false;
         }
         if (!input_bottom_up) frame->input.resize(input_elements);
+        bool opaque = false;
         const uint64_t frame_hash = spektralab::ofx::hash_ofx_rows(
             frame->input_rows.data(), width, height,
-            input_bottom_up ? nullptr : frame->input.data(), frame->row_hashes, pack_rgb);
+            input_bottom_up ? nullptr : frame->input.data(), frame->row_hashes, pack_rgb, &opaque,
+            &frame->input_key, args.time);
         const float* engine_input = input_bottom_up ? bottom : frame->input.data();
         const double input_ms = spektralab::ofx::diagnostics::milliseconds(input_begin);
 
@@ -220,7 +252,8 @@ public:
         }
         spektralab::ofx::convert_ofx_output_view(
             frame->output_rows.data(), rendered,
-            frame->input_rows.data(), width, height);
+            frame->input_rows.data(), width, height, opaque);
+        last_transport_ = stats.transport;
         timing.finish(width, height, quality, input_ms,
                       spektralab::ofx::diagnostics::milliseconds(output_begin), stats,
                       reinterpret_cast<uintptr_t>(this), fetch_ms,
@@ -266,48 +299,20 @@ public:
                     for (int c = 0; c < 4; ++c) if (!std::isfinite(px[c]))
                         throw std::runtime_error("Input sample contains NaN/Infinity. Check upstream nodes.");
                 }
+                const bool zh = chinese_ui();
+                const auto info = spektralab::ofx::ui::render_info(last_transport_.load(), zh);
+                const auto space = settings.working_color_space +
+                    (settings.intermediate() ? " / DaVinci Intermediate" : " / Linear");
+                const auto scan = spektralab::ofx::ui::scan_gamut_label(int(settings.scan), zh);
                 sendMessage(OFX::Message::eMessageMessage, "wiring_check",
-                    chinese_ui() ? std::string(u8"输入格式为浮点 RGBA，81 个采样点均为有限值。所选工作色域：") +
-                    settings.working_color_space + u8"。输入、输出均应为此色域的 Linear 数据。\n无法从像素识别伽马、色域或上游 CST。请检查前置 CST 到所选线性空间、后置 CST 到时间线／交付空间。RCM／ACES 避免重复输出变换。此检查仅验证格式。" :
-                    "Input format: float RGBA; 81 sampled pixels are finite. Selected working primaries: " +
-                    settings.working_color_space + ". Both input and output must be LINEAR in these primaries. "
-                    "Gamma/gamut and upstream CST settings cannot be identified from pixels. "
-                    "Check source->selected linear space before this node, then selected linear space->timeline/delivery after it. "
-                    "RCM/ACES must not apply the same output transform twice. This is a format check, not color-science verification.");
+                    info + (zh ? u8"输入／输出应为 " : "Expected input and output in ") + space +
+                    "\n" + scan + (settings.uses_float_output() ? " / Float32" : " / 16-bit (0-1)") +
+                    (zh ? u8"\n输入为浮点 RGBA，81 个采样点均为有限值。无法从像素判定实际色域、伽马或上游 CST。\n" :
+                          "\nFloat RGBA input, 81 finite samples. The actual primaries, gamma and upstream CST cannot be identified from pixels.\n") +
+                    spektralab::ofx::ui::guide(zh));
             } catch (const std::exception& e) { sendMessage(OFX::Message::eMessageError, "wiring_failed", chinese_ui() ? std::string(u8"输入／接线检查失败：\n") + e.what() : e.what()); }
             return;
         }
-        if (name != "meter_and_lock") return;
-        // Explicit user action, never deferred to a possibly out-of-order render.
-        double ev = 0.0;
-        try {
-            std::lock_guard<std::mutex> lock(render_mutex_);
-            const auto settings = read_settings(args.time);
-            std::unique_ptr<OFX::Image> image(source_->fetchImage(args.time));
-            if (!image || image->getPixelDepth() != OFX::eBitDepthFloat ||
-                image->getPixelComponents() != OFX::ePixelComponentRGBA)
-                throw std::runtime_error("Cannot access current float RGBA frame. Stop playback and try again.");
-            const auto bounds = image->getBounds();
-            const int w = bounds.x2 - bounds.x1, h = bounds.y2 - bounds.y1;
-            if (w <= 0 || h <= 0) throw std::runtime_error("Current frame is empty");
-            std::vector<float> pixels(size_t(w) * h * 4);
-            for (int y = 0; y < h; ++y) {
-                const auto* row = static_cast<const float*>(image->getPixelAddress(bounds.x1, bounds.y2 - 1 - y));
-                if (!row) throw std::runtime_error("Current frame has an inaccessible row");
-                std::copy(row, row + size_t(w) * 4, pixels.data() + size_t(y) * w * 4);
-            }
-            ev = spektralab::ofx::measure_exposure(pixels.data(), w, h, resource_directory(), settings);
-
-        } catch (const std::exception& e) {
-            sendMessage(OFX::Message::eMessageError, "meter_failed", chinese_ui() ? std::string(u8"当前帧测光失败，请停止播放并检查输入：\n") + e.what() : e.what());
-            return; // Failed measurement must not alter an existing lock.
-        }
-        beginEditBlock(chinese_ui() ? u8"以当前帧测光并锁定曝光" : "Meter current frame and lock exposure");
-        try {
-            locked_ev_->setValue(ev);
-            locked_->setValue(true);
-        } catch (...) { endEditBlock(); throw; }
-        endEditBlock();
     }
 
 private:
@@ -326,27 +331,25 @@ private:
         working_color_space_->getValueAtTime(time, working_space_index);
         film_stock_->getValueAtTime(time, film_index);
         print_stock_->getValueAtTime(time, print_index);
-        if (working_space_index < 0 || working_space_index > 1) {
+        if (working_space_index < 0 || working_space_index > 2) {
             OFX::throwSuiteStatusException(kOfxStatErrValue);
         }
-        settings.working_color_space = working_space_index == 0 ? "ITU-R BT.2020" : "sRGB";
+        settings.working_color_space = working_space_index == 0 ? "ITU-R BT.2020" :
+                                       working_space_index == 1 ? "sRGB" : spektralab::ofx::kDwg;
         int scan_gamut = 0;
         scan_gamut_->getValueAtTime(time, scan_gamut);
-        if (scan_gamut < 0 || scan_gamut > 1) OFX::throwSuiteStatusException(kOfxStatErrValue);
-        settings.desktop_srgb_scan = scan_gamut == 1;
+        if (scan_gamut < 0 || scan_gamut > 2) OFX::throwSuiteStatusException(kOfxStatErrValue);
+        settings.scan = static_cast<spektralab::ofx::ScanMode>(scan_gamut);
         int precision = 0; output_precision_->getValueAtTime(time, precision);
         if (precision < 0 || precision > 1) OFX::throwSuiteStatusException(kOfxStatErrValue);
         settings.float_output = precision == 1;
         settings.film_stock = stock_value(spektralab::ofx::kFilmStockOptions,
                                           spektralab::ofx::kFilmStockOptionCount, film_index);
         settings.print_stock = spektralab::ofx::print_stock_for_choice(film_index, print_index).value;
-        settings.auto_exposure = auto_exposure_->getValueAtTime(time);
         settings.exposure_compensation_ev = exposure_->getValueAtTime(time);
         settings.print_exposure = print_exposure_->getValueAtTime(time);
         settings.halation_active = halation_->getValueAtTime(time);
 
-        settings.exposure_locked = locked_->getValueAtTime(time);
-        locked_ev_->getValueAtTime(time, settings.locked_exposure_ev);
         yellow_->getValueAtTime(time, settings.y_filter_shift);
         magenta_->getValueAtTime(time, settings.m_filter_shift);
         halo_area_->getValueAtTime(time, settings.halation_amount);
@@ -354,8 +357,7 @@ private:
         scatter_->getValueAtTime(time, settings.halation_scatter_amount);
         return settings;
     }
-    OFX::BooleanParam* locked_ = nullptr;
-    OFX::DoubleParam *locked_ev_ = nullptr, *yellow_ = nullptr, *magenta_ = nullptr;
+    OFX::DoubleParam *yellow_ = nullptr, *magenta_ = nullptr;
     OFX::DoubleParam *halo_area_ = nullptr, *halo_boost_ = nullptr, *scatter_ = nullptr;
     OFX::Clip* source_ = nullptr;
     OFX::Clip* output_ = nullptr;
@@ -365,18 +367,29 @@ private:
     OFX::ChoiceParam* film_stock_ = nullptr;
     OFX::ChoiceParam* print_stock_ = nullptr;
     OFX::StringParam* resolved_print_stock_ = nullptr;
-    OFX::BooleanParam* auto_exposure_ = nullptr;
     OFX::DoubleParam* exposure_ = nullptr;
     OFX::DoubleParam* print_exposure_ = nullptr;
     OFX::BooleanParam* halation_ = nullptr;
     std::mutex render_mutex_;
+    std::atomic<const char*> last_transport_{nullptr}; // string literals only
     spektralab::ofx::EffectFrameCache frame_cache_;
 };
 
-mDeclarePluginFactory(SpektraLabPluginFactory, {}, {});
+mDeclarePluginFactory(SpektraLabPluginFactory, {}, { spektralab::ofx::shutdown_engine(); });
 
 void SpektraLabPluginFactory::describe(OFX::ImageEffectDescriptor& desc) {
+#ifdef SPEKTRALAB_OFX_TEST_ID
+    const char* label = "SpektraLab Film Test";
+#else
     const char* label = chinese_ui() ? u8"SpektraLab 胶片" : "SpektraLab Film";
+#endif
+#ifdef SPK_OFX_CUDA
+    const char* cuda = std::getenv("SPEKTRALAB_OFX_CUDA");
+    if ((!cuda || std::strcmp(cuda, "0") != 0) && GetModuleHandleW(L"nvcuda.dll")) {
+        desc.getPropertySet().propSetString("OfxImageEffectPropCudaRenderSupported", "true", false);
+        desc.getPropertySet().propSetString("OfxImageEffectPropCudaStreamSupported", "true", false);
+    }
+#endif
     desc.setLabels(label, label, label);
     desc.setPluginGrouping("SpektraLab");
     desc.addSupportedContext(OFX::eContextFilter);
@@ -417,24 +430,20 @@ void SpektraLabPluginFactory::describeInContext(OFX::ImageEffectDescriptor& desc
     output->setSupportsTiles(false);
 
     OFX::ChoiceParamDescriptor* working_space = desc.defineChoiceParam(kWorkingColorSpaceParam);
-    working_space->setLabel("Working Color Space");
-    working_space->setHint("Linear input and output primaries. Feed Rec.2020 Linear with a CST before "
-                           "this node and convert back with a CST after it. sRGB keeps old projects "
-                           "compatible but can clip saturated print colours at its gamut boundary.");
-    working_space->appendOption("ITU-R BT.2020", "Rec.2020 (Linear)");
-    working_space->appendOption("sRGB", "Rec.709 / sRGB (Linear, legacy)");
+    working_space->appendOption("ITU-R BT.2020", spektralab::ofx::ui::working_label(0, zh));
+    working_space->appendOption("sRGB", spektralab::ofx::ui::working_label(1, zh));
+    working_space->appendOption("dwg_intermediate", spektralab::ofx::ui::working_label(2, zh));
     working_space->setDefault(0);
     working_space->setEvaluateOnChange(true);
     auto* scan = desc.defineChoiceParam(kScanGamutParam);
     scan->appendOption("follow_working", spektralab::ofx::ui::scan_gamut_label(0, zh));
     scan->appendOption("desktop_srgb", spektralab::ofx::ui::scan_gamut_label(1, zh));
+    scan->appendOption("grading", spektralab::ofx::ui::scan_gamut_label(2, zh));
     scan->setDefault(0);
     scan->setEvaluateOnChange(true);
     auto* precision = desc.defineChoiceParam("output_precision");
-    precision->setLabel("Output Precision");
-    precision->setHint("Float32 keeps negative and superwhite RGB and avoids 16-bit quantisation. The measured film/paper response and output compression stay unchanged. Existing projects default to Legacy 16-bit.");
-    precision->appendOption("legacy16", "Legacy 16-bit (0-1)");
-    precision->appendOption("float32", "Float32 (Grading)");
+    precision->appendOption("legacy16", spektralab::ofx::ui::precision_label(0, zh));
+    precision->appendOption("float32", spektralab::ofx::ui::precision_label(1, zh));
     precision->setDefault(0);
     auto* wiring = desc.defineStringParam("color_wiring_guide");
     wiring->setLabel("CST / Color Management Guide");
@@ -442,7 +451,7 @@ void SpektraLabPluginFactory::describeInContext(OFX::ImageEffectDescriptor& desc
     wiring->setDefault(spektralab::ofx::ui::guide(zh));
     auto* check = desc.definePushButtonParam("check_color_wiring");
     check->setLabel("Check Input / CST Guide");
-    check->setHint("Checks current input format and a sparse finite-pixel sample, then shows the selected linear-space contract. Cannot inspect CST nodes or identify gamma/gamut from pixels.");
+    check->setHint("Checks current input format and a sparse finite-pixel sample, then shows the selected working space and gamma. Cannot inspect CST nodes or identify gamma/gamut from pixels.");
     wiring->setEnabled(false); wiring->setAnimates(false);
     wiring->setIsPersistant(false); wiring->setEvaluateOnChange(false);
 
@@ -468,29 +477,7 @@ void SpektraLabPluginFactory::describeInContext(OFX::ImageEffectDescriptor& desc
     actual_print->setIsPersistant(false);
     actual_print->setEvaluateOnChange(false);
 
-    OFX::BooleanParamDescriptor* auto_exposure = desc.defineBooleanParam(kAutoExposureParam);
-    auto_exposure->setLabel("Auto Exposure");
-    auto_exposure->setHint("Meter each frame and place it on the film curve automatically. Turn off "
-                           "for manual exposure: Camera Exposure Compensation remains active, and "
-                           "the engine skips all per-frame metering work. The default preserves "
-                           "the appearance of existing projects.");
-    auto_exposure->setParent(*shoot);
-    auto_exposure->setDefault(true);
-
-    auto* meter = desc.definePushButtonParam("meter_and_lock");
-    meter->setLabel("Meter Current Frame and Lock"); meter->setParent(*shoot);
-    meter->setHint("Stop on a representative frame and click. Stores only its measured EV for this effect/shot. Camera EV remains an additive trim. Re-meter after changing the input/CST; separate shots need separate effects.");
-    auto* locked = desc.defineBooleanParam("exposure_locked");
-    locked->setLabel("Use Locked Exposure"); locked->setParent(*shoot);
-    locked->setDefault(false); locked->setAnimates(false);
-    locked->setHint("When enabled, ignores per-frame Auto Exposure and uses stored EV plus Camera EV. Disable to return to the Auto Exposure setting. Saved with the project and included in Undo.");
-    numeric_control(desc, "locked_exposure_ev", "Locked Meter EV",
-        "Stored reference EV. Constant for the shot; Camera EV is an additional trim. Independent of Camera EV; measured at the automatic scene-placement stage.", shoot, 0, -8, 8, false);
-
     OFX::DoubleParamDescriptor* exposure = desc.defineDoubleParam(kExposureParam);
-    exposure->setLabel("Camera Exposure Compensation (EV)");
-    exposure->setHint("Scene placement on the film curve, not a display brightness control. "
-                      "Changing it re-renders the negative.");
     exposure->setParent(*shoot);
     exposure->setDefault(0.0);
     exposure->setRange(-8.0, 8.0);
@@ -549,12 +536,15 @@ void SpektraLabPluginFactory::describeInContext(OFX::ImageEffectDescriptor& desc
         param->setLabels(zh ? row.zh : row.en, zh ? row.zh : row.en, zh ? row.zh : row.en);
         param->setHint(zh ? row.hint_zh : row.hint_en);
     }
-    precision->getPropertySet().propSetString(kOfxParamPropChoiceOption, zh ? u8"传统 16 位（0～1）" : "Legacy 16-bit (0-1)", 0);
-    precision->getPropertySet().propSetString(kOfxParamPropChoiceOption, zh ? u8"浮点 32 位（调色）" : "Float32 (Grading)", 1);
-    working_space->getPropertySet().propSetString(kOfxParamPropChoiceOption, zh ? u8"Rec.2020（线性）" : "Rec.2020 (Linear)", 0);
-    working_space->getPropertySet().propSetString(kOfxParamPropChoiceOption, zh ? u8"Rec.709／sRGB（线性，传统）" : "Rec.709 / sRGB (Linear, legacy)", 1);
     for (int i = 0; i < 2; ++i)
-        scan->getPropertySet().propSetString(kOfxParamPropChoiceOption, spektralab::ofx::ui::scan_gamut_label(i, zh), i);
+        precision->getPropertySet().propSetString(kOfxParamPropChoiceOption,
+            spektralab::ofx::ui::precision_label(i, zh), i);
+    for (int i = 0; i < 3; ++i) {
+        working_space->getPropertySet().propSetString(kOfxParamPropChoiceOption,
+            spektralab::ofx::ui::working_label(i, zh), i);
+        scan->getPropertySet().propSetString(kOfxParamPropChoiceOption,
+            spektralab::ofx::ui::scan_gamut_label(i, zh), i);
+    }
 }
 
 OFX::ImageEffect* SpektraLabPluginFactory::createInstance(OfxImageEffectHandle handle,
@@ -566,7 +556,11 @@ OFX::ImageEffect* SpektraLabPluginFactory::createInstance(OfxImageEffectHandle h
 
 namespace OFX { namespace Plugin {
 void getPluginIDs(OFX::PluginFactoryArray& ids) {
-    static SpektraLabPluginFactory factory("com.spektralab.ofx.film", 0, 22);
+#ifdef SPEKTRALAB_OFX_TEST_ID
+    static SpektraLabPluginFactory factory("com.spektralab.test.film", 0, 25);
+#else
+    static SpektraLabPluginFactory factory("com.spektralab.ofx.film", 0, 25);
+#endif
     ids.push_back(&factory);
 }
 }}  // namespace OFX::Plugin

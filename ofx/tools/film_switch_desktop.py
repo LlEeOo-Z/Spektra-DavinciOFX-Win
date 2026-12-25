@@ -21,7 +21,7 @@ CONTROLS = {
 }
 
 
-def capture(bundle, inputs, output):
+def capture(bundle, inputs, output, *, films=FILMS, sources=None):
     executable = bundle / "spektralab-host.exe"
     resource = bundle / "host" / "engine"
     output.mkdir(parents=True, exist_ok=False)
@@ -53,12 +53,13 @@ def capture(bundle, inputs, output):
         try:
             hello = call("hello", {})
             manifest["version"] = {key: hello[key] for key in ("host_version", "build_info", "backend", "methods")}
-            for name in ("chart", "photo"):
-                source = inputs / f"{name}_srgb.tif"
+            if sources is None:
+                sources = {name: inputs / f"{name}_srgb.tif" for name in ("chart", "photo")}
+            for name, source in sources.items():
                 if not source.exists():
                     continue
                 for mode in ("fixed", "matched"):
-                    for arm, (film, target) in FILMS.items():
+                    for arm, (film, target) in films.items():
                         paper = target if mode == "matched" else FIXED_PRINT
                         params = dict(CONTROLS, film_stock=film, print_stock=paper)
                         tag = f"{name}-{mode}-{arm}"

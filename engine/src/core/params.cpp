@@ -212,6 +212,9 @@ const SchemaField kFields[] = {
     {"auto_exposure_locked_ev", "camera.auto_exposure_locked_ev", F, SHOOT, true, -8.0, 8.0, false},
     {"halation_headroom_ev",     "film_render.halation.headroom_ev",      F, SHOOT, true, 0.0, 8.0, false},
     {"scan_color_space",         "io.scan_color_space",                  S, PRINT, false, 0, 0, false},
+#ifdef _WIN32
+    {"output_gamut_compression", "io.output_gamut_compress.algorithm",   S, PRINT, false, 0, 0, false},
+#endif
     // The app's *preview resolution*: the `live` tier's long edge, and so the
     // size every interactive edit renders at. PRINT layer, because it is a
     // decision about the canvas rather than about the film -- but it is one of
@@ -321,6 +324,7 @@ std::string* str_slot(Params& p, const std::string& path) {
     if (path == "enlarger.illuminant") return &p.enlarger.illuminant;
     if (path == "io.output_color_space") return &p.io.output_color_space;
     if (path == "io.scan_color_space") return &p.io.scan_color_space;
+    if (path == "io.output_gamut_compress.algorithm") return &p.io.output_gamut_compress.algorithm;
     if (path == "camera.auto_exposure_method") return &p.camera.auto_exposure_method;
     if (path == "camera.filter") return &p.camera.filter;
     if (path == "camera.scene_latitude.norm") return &p.camera.scene_latitude.norm;
@@ -443,6 +447,11 @@ bool validate_delta(const Json& delta, std::string& error, std::string& param) {
         if (kv.first == "camera_filter" && !is_known_camera_filter(v.as_string())) {
             error = "'camera_filter' = '" + v.as_string() +
                     "' is not a camera filter ('' for none, w8, w11, w12, w15, w21, w25, w47, w58)";
+            param = kv.first;
+            return false;
+        }
+        if (kv.first == "output_gamut_compression" && v.as_string() != "cam16ucs" && v.as_string() != "off") {
+            error = "'output_gamut_compression' must be cam16ucs or off";
             param = kv.first;
             return false;
         }

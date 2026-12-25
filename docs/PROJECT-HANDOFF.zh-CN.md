@@ -1,8 +1,9 @@
 # SpektraLab OFX / Windows 引擎项目交接文档
 
-> 版本日期：2026-12-09
+> 更新于 2026-12-25。工作区为 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，开发机系统安装仍是 0.22（`fe07bc7`）。
+> [0.24 本机回归、散列及复跑方法](OFX-024-PERFORMANCE.zh-CN.md) · [下一步](../ofx/PLAN.md#2026-12-25-本机-025-候选)
 > 交接范围：`engine/` Windows Vulkan 引擎、`ofx/` DaVinci Resolve OFX 插件、相关测试、部署与性能路线  
-> 工作区构建 0.21，系统安装 0.17。印相配对见 §26，显存与 4K 独立性能对照见 §27–30。
+> 0.24 在 Resolve 使用隔离测试 ID，标准 ID 的安装包未替换系统插件。印相与扫描复测见 §26、§31，显存与 4K 独立对照见 §27–30。
 > 插件 ID：`com.spektralab.ofx.film`  
 > 目标宿主：DaVinci Resolve（Windows，x64，float RGBA）  
 > 许可：引擎及插件按 GPL-3.0；引擎材料数据另含 CC BY-SA，分发时必须保留对应署名和许可文本
@@ -11,7 +12,7 @@
 
 ## 1. 一句话状态
 
-项目已实现 Windows 版 OpenFX 1.4 胶片插件。Resolve 的 float RGBA 帧进入进程内 Vulkan 引擎，经过胶片与相纸链路，再输出 float RGBA。系统安装 0.17，工作区 0.21 可在计时期间采集 Vulkan 显存诊断。独立 resample 检查此前被卡巴斯基拦截。
+项目已实现 Windows 版 OpenFX 1.4 胶片插件。Resolve 的 float RGBA 帧进入进程内 Vulkan 引擎，经过胶片与相纸链路，再输出 float RGBA。0.22 在开发机完成独立扫描目标的色卡、肖像、实际工程三帧和兼容性复测。目标 Windows 电脑的色卡、实片与实际色彩管理仍待采集。独立 resample 检查此前被卡巴斯基拦截。
 
 0.12 批量提交的实片开关对照见 §21，0.13 浮点出口与中文界面的宿主验证见 §22。5.1K、60 fps、40 秒少于 5 分钟的目标仍待验收。
 
@@ -65,8 +66,9 @@
 - `Working Color Space`
   - `Rec.2020 (Linear)`，默认；
   - `Rec.709 / sRGB (Linear, legacy)`，兼容旧项目；
+- 扫描目标色域，默认跟随工作空间，可选匹配桌面版 sRGB；
 - 16 个胶片 stock；
-- 8 个相纸 stock；
+- 8 个相纸 stock，或按胶片匹配印相材料，胶片选项下显示实际材料；
 - `Auto Exposure`；
 - `Camera EV`；
 - `Print Exposure`；
@@ -133,12 +135,12 @@
 | `engine/resources_product/` | 产品自有 B&W 等材料 | 当前 OFX 未直接暴露 |
 | `ofx/src/SpektraLabPlugin.cpp` | OFX 宿主适配层 | Resolve 回调、参数、输入/输出行布局、串行锁 |
 | `ofx/src/engine_bridge.hpp/.cpp` | 插件与引擎之间的桥 | session/cache/tier/hash/并行转换的核心 |
-| `ofx/src/render_probe.cpp` | 29 组独立回归 | 不启动 Resolve 的像素/缓存验收 |
+| `ofx/src/render_probe.cpp` | 45 组独立回归 | 不启动 Resolve 的像素/缓存验收 |
 | `ofx/src/performance_probe.cpp` | 单路性能与适配层 A/B | 当前性能数字来源 |
 | `ofx/src/parallel_performance_probe.cpp` | 独立双路/多路扩展探针 | 决定是否值得做 EnginePool |
 | `ofx/src/ofx_timing.hpp` | Resolve 回调计时 | 部署诊断版后生成 CSV |
 | `ofx/deploy.ps1` | 管理员部署脚本 | 部署到 Resolve OFX 目录 |
-| `ofx/build/load_probe.py` | Windows 插件加载检查 | 校验插件 ID、API 和版本 |
+| `ofx/tools/load_probe.py` | Windows 插件加载检查 | 校验插件 ID、API 和版本 |
 
 ---
 
@@ -354,7 +356,7 @@ build/windows/Release/spk_replace_frame_test.exe build/windows/resources
 1676784 -> 1676784 bytes
 ```
 
-#### 2）OFX 桥 29 组独立回归
+#### 2）OFX 桥 45 组独立回归
 
 ```bash
 ofx/build/Release/spektralab_ofx_probe.exe build/windows/resources ofx/build/w2_2_probe.ppm
@@ -363,20 +365,20 @@ ofx/build/Release/spektralab_ofx_probe.exe build/windows/resources ofx/build/w2_
 必须看到：
 
 ```text
-W2.2 probe OK: 29 groups, 16 films, 8 papers
+W2.2 probe OK: 45 groups, 16 films, 8 papers
 ```
 
 #### 3）Windows 插件加载检查
 
 ```bash
-python ofx/build/load_probe.py
+python ofx/tools/load_probe.py
 ```
 
 必须看到：
 
 ```text
 OFX load OK: count=1, api=OfxImageEffectPluginAPI v1,
-id=com.spektralab.ofx.film, version=0.8
+id=com.spektralab.ofx.film, version=0.23
 ```
 
 #### 4）5.1K 性能探针
@@ -443,7 +445,7 @@ C:\Program Files\Common Files\OFX\Plugins\SpektraLab.ofx.bundle
 
 - 完全重启 Resolve；
 - 在 Effects 面板添加 `SpektraLab Film`；
-- 确认插件版本显示 / 行为为 0.8；
+- 确认 Resolve 进程加载的插件为 0.22，记录路径与 SHA-256；
 - 确认 bundle 内 `Contents\Resources\engine\profiles` 和 Vulkan 资源存在。
 
 ### 9.2 推荐色彩接线
@@ -646,7 +648,7 @@ CSV 字段包括：
 2. 构建 engine；
 3. 构建 OFX；
 4. 跑 `spk_replace_frame_test`；
-5. 跑 29 组 probe；
+5. 跑 45 组 probe；
 6. 跑 `load_probe.py`；
 7. 跑 5.1K 性能三轮。
 
@@ -654,7 +656,9 @@ CSV 字段包括：
 
 ### 第 1 步：完成真实 Resolve 验收
 
-1. 部署当前 0.8；
+色彩兼容性按 [0.22 跨机采集清单](OFX-022-WINDOWS-ACCEPTANCE.zh-CN.md) 执行。以下步骤用于性能采集。
+
+1. 部署本轮要验收的版本并核对散列；
 2. 设置 `SPEKTRALAB_OFX_TIMING_LOG`；
 3. 从同一 PowerShell 启动 Resolve；
 4. 验证 Rec.2020 Linear 接线；
@@ -711,7 +715,7 @@ cmake --build ofx/build --config Release --parallel 8
 ```bash
 build/windows/Release/spk_replace_frame_test.exe build/windows/resources
 ofx/build/Release/spektralab_ofx_probe.exe build/windows/resources ofx/build/w2_2_probe.ppm
-python ofx/build/load_probe.py
+python ofx/tools/load_probe.py
 ```
 
 ### 性能
@@ -758,7 +762,7 @@ $env:SPEKTRALAB_OFX_TIMING_LOG = "D:\project\SpektraLab-main\ofx\build\resolve-t
 
 接手者最应该立即做的一件事：
 
-> 部署 0.8、采集 `resolve-timing.csv` 和真实导出耗时，然后按 `PLAN.md` 的 P3/P4/P5 决策树推进。
+> 0.22 色彩验收见 §31。性能任务采集 `resolve-timing.csv` 和真实导出耗时，再按 `PLAN.md` 的 P3/P4/P5 决策树推进。
 
 ---
 
@@ -1072,3 +1076,19 @@ FIR、IIR、混合、仿射及 Vulkan 缩小滤波的参数随计算命令传递
 RTX 5070 Laptop、3840×2160、锁定曝光 0 EV、光晕开启。进程限额 865 MiB 时，`spektralab_ofx_headroom_performance --iterations 20 --full-only` 连续请求 40 次全分辨率渲染，交替使用两种输出格式。采样到的累计预算回收为零。用 `--iterations 18` 交替请求全分辨率与预览时，三轮各 72 次回调，最后采样的累计回收为 16–17 次。单独尝试优先释放足够满足缺口的最小闲置缓冲，在三对交错进程中未减少回收或全分辨率 P95，原回收策略继续使用。24 组输出校验值一致。记录在开发目录 `ofx/build/vram-telemetry/`。探针的交替模式与 Resolve 实际导出条件应分别核对。
 
 同一配置下，也测试了为预览缓存直接分配精确尺寸的设备缓冲，避免先用超尺寸缓冲渲染，再复制到持久存储。在 865 MiB 下各跑三组交错进程，每组 72 次回调。每组全分辨率帧时 P95 的中位数由 95.90 ms 到 98.18 ms，按采样统计的分配和回收次数也未下降。24 组输出校验值一致，两种实现都在 850 MiB 限额下返回预算不足。实验代码已撤回，原始记录为同目录中的 `cache-*`。
+
+## 31. 0.22 独立扫描目标与跨机色彩验收
+
+0.22（`fe07bc7`）将扫描目标与 OFX 的线性工作空间分开。默认跟随工作空间，可选匹配桌面版 sRGB。实际使用的相纸或正片显示在胶片型号下方。
+
+开发机使用 Resolve Studio 21.1.0.17 和 Rec.2020 Linear 接线。固定相纸色卡的饱和蓝换片色相由默认扫描的 −1.43° 恢复至桌面 sRGB 扫描的 +2.56°，原版参考为 +2.57°。色卡两轮门禁通过，默认画面与 0.17 实测逐像素相同。已核验加载的 0.22 二进制 SHA-256 为 `E64ADAADC56F3952E0B301E065D73A974EA49EEDF32B6E2E3586AE673C2FDCB8`。[实测报告](OFX-FILM-SWITCH.zh-CN.md#022-实装复测)
+
+2026-12-11 使用系统安装的同散列 0.22 重跑色卡，并在手动 DaVinci YRGB 工程副本中完成三帧同源桌面 A/B。桌面 sRGB 扫描更接近固定相纸下的饱和蓝和绿光，单独改相纸时两款胶片的颜色变化可重复。两种扫描模式与相纸设置保存重开均读回正确。匹配相纸后的局部深阴影偏差同时出现在两种扫描模式。详见 [实际工程复测](OFX-FILM-SWITCH.zh-CN.md#2026-12-11-开发机实际工程复测) 和 [控件使用示例](OFX-CONTROLS.zh-CN.md#色彩空间接线)。
+
+截至 2026-12-11，目标机的色卡、实际色彩管理下的 2–3 帧实片、原版同源参考、相纸配对及旧工程重开均待验证。已有 Windows 安装包、可复跑色卡和判定脚本。按 [跨机采集清单](OFX-022-WINDOWS-ACCEPTANCE.zh-CN.md) 回填结果。
+
+## 32. 0.24 显存传输与滤波预取（2026-12-25）
+
+本机 Resolve 21.1 通过 CUDA 流交付两张 4K 浮点 RGBA 图像。适配层在同一块显卡上与 Vulkan 共享一块缓冲。不能共享时走锁页主存中转，普通主存输入沿用原有接口。IIR 滤波每次预取 16 个值，保留每条线的递推顺序。胶片、相纸、扫描和输出设置保持不变。
+
+分进程首次导出 96 帧用时 34.41 → 8.41 秒。两轮重复合计 3.47 → 12.11 fps。三条传输路径的实测浮点帧逐位一致。960 帧重复片段首尾插件耗时接近，原「银杏」完整时间线、实际监看播放和其他机型待验。诊断时先看「检查输入／CST 接线」的上次传输方式，再核对日志。原始数据留在开发机 `ofx/build/perf-1220/`。详见[独立回归记录](OFX-024-PERFORMANCE.zh-CN.md)。

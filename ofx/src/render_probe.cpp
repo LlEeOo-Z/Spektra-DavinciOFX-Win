@@ -17,6 +17,7 @@
 namespace {
 
 using spektralab::ofx::Renderer;
+using spektralab::ofx::ScanMode;
 using spektralab::ofx::RenderQuality;
 using spektralab::ofx::RenderSettings;
 using spektralab::ofx::RenderStats;
@@ -134,7 +135,6 @@ int main(int argc, char** argv) {
         RenderSettings changing_settings;
         changing_renderer.render(input.data(), kWidth, kHeight, 0.0, resources,
                                   changing_settings, &stats);
-        changing_settings.auto_exposure = false;
         changing_settings.exposure_compensation_ev = 1.0;
         changing_settings.print_exposure = 0.7;
         changing_settings.halation_active = false;
@@ -199,23 +199,9 @@ int main(int argc, char** argv) {
         require(camera_ev != no_halation, "camera EV did not change pixels");
         ++checks;
 
-        settings.auto_exposure = false;
-        const std::vector<uint16_t> manual = renderer.render(
-            input.data(), kWidth, kHeight, 0.0, resources, settings, &stats);
-        require(!stats.opened_new_session && stats.invalidated == "shoot" &&
-                    !stats.negative_was_cached && manual != camera_ev,
-                "manual exposure: did not invalidate the negative and change pixels");
-        ++checks;
-        Renderer manual_fresh_renderer;
-        const std::vector<uint16_t> manual_fresh = manual_fresh_renderer.render(
-            input.data(), kWidth, kHeight, 0.0, resources, settings, &stats);
-        require(manual_fresh == manual, "manual exposure: fresh full differs from parameter toggle");
-        ++checks;
-        settings.auto_exposure = true;
-        const std::vector<uint16_t> automatic_again = renderer.render(
-            input.data(), kWidth, kHeight, 0.0, resources, settings, &stats);
-        require(automatic_again == camera_ev,
-                "auto exposure: cached/restored meter changed the previous automatic render");
+        Renderer manual_control;
+        require(manual_control.render(input.data(), kWidth, kHeight, 0.0, resources, settings, &stats)
+                == camera_ev, "manual EV differs on a fresh session");
         ++checks;
 
         settings.film_stock = "kodak_gold_200";
@@ -405,7 +391,7 @@ int main(int argc, char** argv) {
         require(legacy != rec2020, "working space: Rec.2020 and sRGB outputs are identical");
         ++checks;
 
-        color_settings.desktop_srgb_scan = true;
+        color_settings.scan = ScanMode::DesktopSRGB;
         require(color_renderer.render(input.data(), kWidth, kHeight, 9.0, resources,
                                       color_settings, &stats) == legacy,
                 "sRGB scan should be a no-op when working in linear Rec.709");
@@ -414,12 +400,12 @@ int main(int argc, char** argv) {
         const auto desktop_look = color_renderer.render(input.data(), kWidth, kHeight, 9.0, resources,
                                                         color_settings, &stats);
         require(desktop_look != rec2020, "sRGB scan did not affect the wide-gamut render");
-        color_settings.desktop_srgb_scan = false;
+        color_settings.scan = ScanMode::FollowWorking;
         require(color_renderer.render(input.data(), kWidth, kHeight, 9.0, resources,
                                       color_settings, &stats) == rec2020,
                 "switching back to follow working space did not restore the original output");
         require_print_reprint(stats, "return to working gamut");
-        color_settings.desktop_srgb_scan = true;
+        color_settings.scan = ScanMode::DesktopSRGB;
         const auto desktop_next = color_renderer.render(input.data(), kWidth, kHeight, 10.0, resources,
                                                         color_settings, &stats);
         require(stats.replaced_frame && desktop_next == desktop_look,
@@ -501,45 +487,65 @@ int main(int argc, char** argv) {
         require(w1 == legacy, "explicit sRGB compatibility path changed the W1 default render");
         ++checks;
 
-        // The reference measurement is explicit, not whichever frame renders first.
-        Renderer lock_renderer;
-        RenderSettings lock_settings;
-        const auto auto_reference = lock_renderer.render(input.data(), kWidth, kHeight, 0,
-            resources, lock_settings, &stats);
-        lock_settings.locked_exposure_ev = spektralab::ofx::measure_exposure(
-            input.data(), kWidth, kHeight, resources, lock_settings);
-        lock_settings.exposure_locked = true;
-        const auto locked_reference = lock_renderer.render(input.data(), kWidth, kHeight, 0,
-            resources, lock_settings, &stats);
-        int lock_error = 0;
-        for (size_t i = 0; i < auto_reference.size(); ++i)
-            lock_error = std::max(lock_error, std::abs(int(auto_reference[i]) - int(locked_reference[i])));
-        require(lock_error == 0, "locked reference differs from auto exposure by any RGB16 count");
+        // An upstream linear gain must survive the OFX. Hold the centre patch
+        // constant while changing the surround to catch hidden frame metering.
+        RenderSettings grading;
+        grading.halation_active = false;
+        grading.scan = ScanMode::Grading;
+        Renderer grade_renderer;
+        const auto grade = [&](Renderer& active, const std::vector<float>& source, double time) {
+            auto view = active.render_view(source.data(), kWidth, kHeight, time, resources, grading, &stats);
+            require(view.rgb32 && !view.rgba16 && view.width == kWidth && view.height == kHeight,
+                    "grading or DWG was quantised");
+            std::vector<float> rgb(view.rgb32, view.rgb32 + 3 * kWidth * kHeight);
+            for (auto x : rgb) require(std::isfinite(x), "non-finite grading output");
+            return rgb;
+        };
+        const size_t mid = (kHeight / 2) * kWidth + kWidth / 2;
+        auto surround = [&](float background, float grey) {
+            std::vector<float> pixels(4 * kWidth * kHeight, background);
+            for (size_t i = 0; i < kWidth * kHeight; ++i) {
+                if (i % kWidth >= 20 && i % kWidth < 44 && i / kWidth >= 8 && i / kWidth < 32)
+                    for (int c = 0; c < 3; ++c) pixels[4*i + c] = grey;
+                pixels[4*i + 3] = 1;
+            }
+            return pixels;
+        };
+        const auto dark = grade(grade_renderer, surround(0.01f, 0.18f), 0);
+        const auto bright = grade(grade_renderer, surround(0.95f, 0.18f), 1);
+        const auto plus = grade(grade_renderer, surround(0.95f, 0.36f), 2);
+        const auto minus = grade(grade_renderer, surround(0.95f, 0.09f), 3);
+        for (int c = 0; c < 3; ++c) {
+            const auto k = 3*mid + c;
+            require(std::abs(dark[k] - bright[k]) < 1e-6, "unchanged patch followed the background");
+            require(plus[k] > dark[k] && dark[k] > minus[k], "film did not respond to upstream EV");
+        }
         ++checks;
-        const auto moved = make_input(0.12f);
-        const auto locked_moved = lock_renderer.render(moved.data(), kWidth, kHeight, 1,
-            resources, lock_settings, &stats);
-        Renderer adaptive_moved;
-        RenderSettings adaptive_settings;
-        require(locked_moved != adaptive_moved.render(moved.data(), kWidth, kHeight, 1,
-            resources, adaptive_settings, &stats), "lock still meters the changed frame");
-        RenderSettings manual_lock = lock_settings;
-        manual_lock.auto_exposure = false; // Lock must take precedence over the auto toggle.
-        Renderer manual_control;
-        require(locked_moved == manual_control.render(moved.data(), kWidth, kHeight, 1,
-            resources, manual_lock, &stats), "locked shot changed its measured EV on a new frame");
-        ++checks;
-        lock_settings.exposure_compensation_ev = 0.25;
-        const auto trimmed = lock_renderer.render(moved.data(), kWidth, kHeight, 1,
-            resources, lock_settings, &stats);
-        manual_lock.exposure_compensation_ev = 0.25;
-        require(trimmed == manual_control.render(moved.data(), kWidth, kHeight, 1,
-            resources, manual_lock, &stats), "Camera EV was not additive to locked EV");
-        lock_settings.exposure_locked = false;
-        Renderer unlocked_control;
-        require(lock_renderer.render(moved.data(), kWidth, kHeight, 1, resources, lock_settings, &stats) ==
-            unlocked_control.render(moved.data(), kWidth, kHeight, 1, resources, lock_settings, &stats),
-            "unlock did not restore per-frame exposure");
+
+        const auto uncompressed = grade(grade_renderer, input, 4);
+        grading.float_output = true;
+        grading.scan = ScanMode::FollowWorking;
+        const auto mapped = grade(grade_renderer, input, 4);
+        require_print_reprint(stats, "enable CAM16");
+        require(mapped != uncompressed, "print mapping did not change pixels");
+        grading.scan = ScanMode::Grading;
+        require(grade(grade_renderer, input, 4) == uncompressed, "CAM16 toggle changed grading result");
+        require_print_reprint(stats, "disable CAM16");
+        grading.float_output = false;
+        grading.working_color_space = spektralab::ofx::kDwg;
+        for (auto scan : {ScanMode::Grading, ScanMode::DesktopSRGB, ScanMode::FollowWorking}) {
+            grading.scan = scan;
+            const auto switched = grade(grade_renderer, input, 4);
+            if (scan == ScanMode::Grading)
+                require(!stats.negative_was_cached && stats.invalidated == "shoot", "DWG needs a new negative");
+            else require_print_reprint(stats, "DWG scan toggle");
+            Renderer fresh;
+            require(grade(fresh, input, 4) == switched, "DWG scan delta differs from new session");
+            ++checks;
+        }
+        grading.working_color_space = "ITU-R BT.2020";
+        grading.scan = ScanMode::Grading;
+        require(grade(grade_renderer, input, 4) == uncompressed, "Intermediate leaked into linear scan");
         ++checks;
 
         Renderer filters;

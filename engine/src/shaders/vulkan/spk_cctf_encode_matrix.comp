@@ -29,6 +29,9 @@ float encode(float value, uint mode) {
             return beta > value ? value * 4.5
                       : alpha * signed_power(value, 0.45) - (alpha - 1.0);
         }
+        // DaVinci Intermediate. Preserve scene values below zero and above one.
+        case 5u: return value <= 0.00262409 ? value * 10.44426855
+                                           : (log2(value + 0.0075) + 7.0) * 0.07329248;
         default: return value;
     }
 }

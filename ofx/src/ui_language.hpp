@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -8,6 +9,19 @@
 #include <windows.h>
 #endif
 namespace spektralab { namespace ofx { namespace ui {
+inline std::string render_info(const char* method, bool zh) {
+    const char* text;
+    if (!method)
+        text = zh ? u8"尚无成功渲染记录" : "No completed render yet";
+    else if (!std::strcmp(method, "cuda-vulkan"))
+        text = zh ? u8"上次渲染使用 CUDA 与 Vulkan 显存直传" : "Last render used CUDA–Vulkan device transfer";
+    else if (!std::strcmp(method, "cuda-staged"))
+        text = zh ? u8"上次渲染通过主存中转 CUDA 图像" : "Last render staged CUDA images through host memory";
+    else
+        text = zh ? u8"上次渲染使用主存图像和 Vulkan 引擎" : "Last render used host images and the Vulkan engine";
+    return std::string("SpektraLab OFX 0.25\n") + text + "\n";
+}
+
 // Resolve stores its UI choice separately from the Windows UI language.
 // Only "auto" follows Windows; every other non-Chinese choice is English.
 inline bool chinese_language(std::string value, bool system_chinese) {
@@ -43,19 +57,15 @@ inline bool resolve_chinese(const std::string& host) {
 struct Text { const char* id; const char* en; const char* zh; const char* hint_en; const char* hint_zh; };
 inline const Text* texts(size_t& count) {
     static const Text rows[] = {
-        {"working_color_space", "Working Color Space", u8"工作色彩空间", "This sets the primaries of the Linear input and output. Decode the actual source gamma in the upstream CST, including encoded Rec.709 or sRGB.", u8"指定线性输入和输出的色域。请在前置 CST 按素材实际伽马解码，包括已编码的 Rec.709 或 sRGB。"},
-        {"scan_gamut", "Scan Target Gamut", u8"扫描目标色域", "Choose the gamut for the print scan and CAM16 mapping. The plug-in still receives and returns the selected linear working space.", u8"指定印相扫描和 CAM16 压缩的目标色域。插件仍按所选工作空间接收和输出线性像素。"},
-        {"output_precision", "Output Precision", u8"输出精度", "Float32 preserves negative/superwhite values and fine differences. Film, paper and CAM16 compression stay unchanged. Legacy 16-bit preserves existing projects.", u8"浮点 32 位保留负值、超白及细微差异；胶片、相纸和 CAM16 压缩保持原有设置。传统 16 位兼容已有工程。"},
+        {"working_color_space", "Input / Output Space", u8"输入／输出空间", "Match both the primaries and gamma at this node. DWG uses DaVinci Intermediate. Rec.2020 and Rec.709 use Linear.", u8"与节点的实际色域和伽马一致。DWG 使用 DaVinci Intermediate，Rec.2020 和 Rec.709 使用 Linear。"},
+        {"scan_gamut", "Print Scan", u8"印相扫描", "Grading skips CAM16 gamut and lightness compression and forces float32. Follow and Desktop sRGB keep CAM16. All modes keep the film and paper curves.", u8"调色优先跳过 CAM16 色域与亮度压缩，强制浮点输出。跟随工作空间与匹配桌面版 sRGB 保留 CAM16。各模式均保留胶片和相纸曲线。"},
+        {"output_precision", "Output Precision", u8"输出精度", "DWG or Grading always uses float32. In the other modes Auto retains the legacy 0-1 16-bit conversion. Choose Always Float32 for extended range.", u8"DWG 或调色优先始终输出浮点 32 位。其他组合在自动模式下沿用传统 16 位转换并限制到 0～1。需要保留负值和超白时选始终浮点。"},
         {"color_wiring_guide", "CST / Color Management Guide", u8"CST／色彩管理接线说明", "Read before connecting transforms.", u8"连接色彩变换前请阅读。"},
-        {"check_color_wiring", "Check Input / CST Guide", u8"检查输入／CST 接线", "Checks format and 81 finite samples; cannot detect the actual CST or gamma from pixels.", u8"检查输入格式与 81 个采样点的有限值；无法从像素判定真实色域、伽马或 CST 设置。"},
+        {"check_color_wiring", "Check Input / CST Guide", u8"检查输入／CST 接线", "Shows the last transfer path and checks 81 input samples. Cannot identify a CST or gamma from pixels.", u8"显示上次渲染的传输方式，检查输入格式和 81 个采样点。无法从像素判定真实色域、伽马或 CST 设置。"},
         {"shoot_group", "Shoot / Negative", u8"拍摄／负片", "Changes here require a new negative.", u8"此组修改需要重新生成负片。"},
         {"film_stock", "Film Stock", u8"胶片型号", "Measured negative profile; changing it re-renders the negative.", u8"测量型负片配置；切换后重新生成负片。"},
         {"resolved_print_stock", "Actual Print Material", u8"实际印相材料", "The paper or print film currently used by this effect. Change it under Print.", u8"当前实际使用的相纸或印相正片。可在「印相」组中选择。"},
-        {"auto_exposure", "Auto Exposure", u8"逐帧自动曝光", "Meters every frame. Disable for manual exposure; Camera EV still applies. Locked exposure overrides this setting.", u8"每帧重新测光。关闭后使用手动曝光，相机 EV 仍有效；曝光锁定开启时优先使用锁定值。"},
-        {"meter_and_lock", "Meter Current Frame and Lock", u8"以当前帧测光并锁定", "Stop on a representative frame. Stores metered EV; Camera EV remains an additive trim. Re-meter after changing input/CST. Use separate effects for separate shots.", u8"停在代表性画面后点击。保存测光 EV，相机 EV 可继续微调。输入或 CST 改变后请重新测光；不同镜头使用独立效果实例。"},
-        {"exposure_locked", "Use Locked Exposure", u8"使用锁定曝光", "Uses stored EV plus Camera EV instead of per-frame metering. Saved in the project and supports Undo.", u8"使用锁定 EV 加相机 EV，替代逐帧测光。随工程保存，支持撤销。"},
-        {"locked_exposure_ev", "Locked Meter EV", u8"锁定测光 EV", "Constant shot reference EV; independent of the additional Camera EV trim.", u8"镜头固定测光值，与额外的相机 EV 微调相互独立。"},
-        {"exposure_compensation_ev", "Camera Exposure Compensation (EV)", u8"相机曝光补偿（EV）", "Scene placement on the film curve; requires a new negative.", u8"调整场景在胶片曲线上的曝光位置，需要重新生成负片。"},
+        {"exposure_compensation_ev", "Film Exposure (EV)", u8"胶片曝光（EV）", "Manual exposure before the film curve. For final brightness and contrast, grade after this effect.", u8"手动改变胶片曲线上的曝光位置，会影响反差。成片亮度和影调请在后置节点调整。"},
         {"halation_active", "Halation", u8"光晕（Halation）", "Film halation and emulsion scatter; requires a new negative.", u8"胶片背反射光晕与乳剂散射；修改后重新生成负片。"},
         {"halation_amount", "Halo Area / Range (x)", u8"光晕面积／范围（倍）", "Back-reflection area: 1 is stock default. Radius follows sqrt(value); energy changes with area. Zero removes back-reflection, not emulsion scatter.", u8"背反射面积倍率：1 为胶片默认。半径按倍率平方根变化，能量随面积变化。0 移除背反射光晕，乳剂散射仍保留。"},
         {"halation_boost_ev", "Highlight Boost (EV)", u8"高光增强（EV）", "Boost before halation also changes highlight cores. Zero preserves the existing render; this is not halo opacity.", u8"光晕前的高光增强，也会改变高光核心。0 保留原有表现；此项并非独立光晕透明度。"},
@@ -73,10 +83,27 @@ inline const char* matching_print_label(bool zh) {
 }
 inline const char* scan_gamut_label(int choice, bool zh) {
     if (choice == 0) return zh ? u8"跟随工作空间" : "Follow Working Space";
-    return zh ? u8"匹配桌面版 sRGB" : "Match Desktop sRGB";
+    if (choice == 1) return zh ? u8"匹配桌面版 sRGB" : "Match Desktop sRGB";
+    return zh ? u8"调色优先（浮点，关闭 CAM16）" : "Grading (Float32, CAM16 Off)";
+}
+inline const char* precision_label(int choice, bool zh) {
+    if (choice == 0) return zh ? u8"自动（DWG 或调色优先用浮点）" : "Auto (Float32 for DWG or Grading)";
+    return zh ? u8"始终浮点 32 位" : "Always Float32";
+}
+inline const char* working_label(int choice, bool zh) {
+    if (choice == 0) return zh ? u8"Rec.2020（线性）" : "Rec.2020 (Linear)";
+    if (choice == 1) return zh ? u8"Rec.709／sRGB（线性，传统）" : "Rec.709 / sRGB (Linear, legacy)";
+    return "DaVinci Wide Gamut / DaVinci Intermediate";
 }
 inline const char* guide(bool zh) {
-    return zh ? u8"手动 DaVinci YRGB：在前置 CST 指定素材实际色域与伽马，输出 Rec.2020／Linear，再接 SpektraLab。后置 CST 从 Rec.2020／Linear 转到交付空间。\nRCM／ACES：从节点实际工作空间转到所选线性空间，出插件后转回节点工作空间，再由项目执行输出变换。\n传统模式前后使用 Rec.709 色域与 Linear 伽马。相机 Log、已编码的 Rec.709 和 sRGB 都需要先解码。格式检查只验证浮点数据。\n浮点输出保留印相后超出 0～1 的值，CAM16 色域与亮度压缩仍生效。" :
-        "Manual DaVinci YRGB: set the source's actual gamut and gamma in the upstream CST and output Rec.2020 / Linear into SpektraLab. Use a downstream CST from Rec.2020 / Linear to the delivery space.\nRCM / ACES: convert the actual node working space to the selected linear space, then back so the project can handle the output transform.\nLegacy uses Rec.709 primaries with Linear gamma at both ends. Decode camera log and encoded Rec.709 or sRGB before the plugin. The format check only verifies float data.\nFloat32 retains print output outside 0-1. CAM16 gamut and lightness compression still apply.";
+    return zh ?
+        u8"节点已在 DWG／Intermediate 时直接选该空间，无需前后 CST。\n"
+        u8"手动 YRGB 可先用 CST 将素材转到所选空间，再接胶片、调色、输出 CST。Rec.2020 与 Rec.709 两种模式都用 Linear。\n"
+        u8"RCM／ACES 请以节点实际空间为准，避免重复输出变换。\n"
+        u8"胶片曝光会改变反差。选择调色优先可保留未做 CAM16 压缩的印相结果，亮度和影调可在后置节点调整。" :
+        "If the node already uses DWG / Intermediate, select that space directly. No extra CST is needed.\n"
+        "Manual YRGB: source CST to the selected space, film, grading, then output CST. Rec.2020 and Rec.709 modes both require Linear gamma.\n"
+        "In RCM / ACES match the actual node space and avoid duplicate output transforms.\n"
+        "Film exposure changes contrast. Select Grading to skip CAM16 compression and adjust brightness and tone downstream.";
 }
 }}}
