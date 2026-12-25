@@ -1,12 +1,9 @@
 # API Spec — Callable Render Service (implementation reference)
 
-Windows OFX 0.25 adds a print mapping field and a working space in §23.
-
-The Windows 0.24 OFX adapter adds a private, statically linked transfer
-interface in [spk_ofx_transfer.hpp](engine/include/spektrafilm/spk_ofx_transfer.hpp).
-It accepts host-owned CUDA images and a stream for the existing Vulkan
-pipeline. The public C ABI, service schema, parameter names and wire formats
-are unchanged. Keep device pointers out of public CPU image calls.
+For Windows OFX 0.25, see [frame transport](#231-windows-frame-transport)
+and [persisted controls](#232-persisted-ofx-choices). The public C ABI is
+unchanged. Windows adds an optional print parameter in §23. GPU pointers
+stay in the private C++ interface introduced in 0.24.
 
 | | |
 |---|---|
@@ -1132,8 +1129,8 @@ same saved EV; frame replacement and stock changes preserve both fields. Default
 `spk_solve(session, "exposure", ...)` explicitly measures the current input regardless of the lock;
 it neither sets nor overwrites the saved EV. Scene-latitude's placement uses the saved EV when active.
 
-OFX 0.10 stores the measured number and lock flag in persistent, non-animated instance parameters.
-Its lock takes precedence over its Auto Exposure toggle by sending `auto_exposure=true` while locked.
+Before 0.25, OFX stored the measured number and lock flag in persistent, non-animated instance parameters.
+The legacy lock takes precedence over its Auto Exposure toggle by sending `auto_exposure=true` while locked.
 The button measures the current frame synchronously in a user-edited InstanceChanged action; it
 never captures the first arriving render callback. Failure leaves existing saved values unchanged.
 The C signatures and transport/schema version remain unchanged. `parity_schema.py` pins these two
@@ -1184,10 +1181,10 @@ Its live references keep it out of scratch reuse, and its bytes count towards `p
 that duration. The last release returns it to the scratch pool. A larger allocation goes through
 the original exact-size copy. Metal continues to use its existing persistent and file-backed copies.
 
-OFX 0.18 packs the host's float RGBA rows to tightly packed RGB before upload and copies alpha
+The host-memory path introduced in OFX 0.18 packs float RGBA rows to tightly packed RGB before upload and copies alpha
 from the original rows when writing the result. Vulkan replaces a top-down RGB frame by staging
 directly into the session's existing source allocation. The Vulkan rendering path computes the
-requested exposure method or its shared group of intent statistics. Exposure solving still
+requested exposure method or its shared group of intent statistics when metering is enabled by an engine client. OFX 0.25 disables it. Exposure solving still
 calculates the complete meter, and a method change invalidates an incomplete result for a
 different method.
 
@@ -1230,8 +1227,8 @@ There is no transport/parameter-schema change. The Windows DLL exports all three
 It contains no alpha or drawable GPU texture. Colour space and transfer function follow the
 resolved `io.output_color_space` and `io.output_cctf_encoding`, exactly as the pre-materialise
 pipeline image. CAM16 gamut/lightness compression, scanner processing, EDR and material response
-are independent of storage; selecting float output does not bypass them. This interface is neither
-DaVinci Intermediate encoding nor an unprocessed negative.
+are independent of storage; selecting float output does not bypass them. Float storage alone does not select a transfer function. OFX 0.25 can use this
+format for either linear RGB or DaVinci Intermediate encoded print output.
 
 All finite negative, near-zero and superwhite values pass without clamp or quantisation.
 Nonfinite IEEE values are copied verbatim at this C boundary, allowing callers to diagnose them.
@@ -1249,9 +1246,9 @@ Free clears all fields. Vulkan shares the existing two-slot/256 MiB released-res
 results hold their pool owner independently of the GPU. Metal makes an independent host copy.
 Render metadata (`elapsed_ms`, `reprint`, `negative_was_cached`, `progress_id`) keeps existing meaning.
 
-OFX `output_precision` is a non-reordered integer Choice: 0 = legacy RGBA16 (default for old/new
-instances), 1 = float32 grading. It participates in completed-result identity but is not a shoot
-parameter: changing it can reuse the negative. `Renderer::render_view` exposes either `rgba16` or
+OFX retains the precision indices introduced in 0.13. In 0.25, index 0 selects
+automatic precision and index 1 forces float32. See §23.2 for the full decision table.
+Effective precision participates in completed-result identity. A precision change can reuse the negative. `Renderer::render_view` exposes either `rgba16` or
 `rgb32`, with common dimensions/stride. The legacy vector APIs remain RGBA16-only and explicitly
 reject float mode. The borrowed view expires at the next call on that renderer.
 
@@ -1275,25 +1272,79 @@ independent of this field. The density-only Digital Intermediate path bypasses
 scan colour processing.
 
 The field belongs to the print layer. Changing it rebuilds the scan setup and
-retains a cached negative. The OFX `scan_gamut` Choice uses index 0 for the empty
-value and index 1 for `sRGB`. The latter applies the Rec.709/sRGB gamut during
-scanning while the plug-in continues to receive and return the selected Linear
-working space.
+retains a cached negative. OFX 0.22 introduced `scan_gamut` indices 0 and 1.
+The sRGB scan changes the mapping target independently of the working space.
+See §23.2 for the third option and the encoded input/output mode.
 
 ## 23. Manual OFX and grading output (Windows 0.25)
 
-OFX always opens with `auto_exposure=false`. Metering and saved lock controls
-are retired. The underlying engine retains them for other clients.
-`exposure_compensation_ev` remains a manual film exposure in stops.
+### 23.1 Windows frame transport
+
+The [private static-link interface](engine/include/spektrafilm/spk_ofx_transfer.hpp)
+introduced in 0.24 borrows the host's float RGBA images and CUDA stream for
+one call. `DeviceFrame` carries width, height and signed input/output pitches
+in bytes. Each absolute pitch must cover at least `width * 16` bytes. The caller
+serializes frames on the engine. Sessions own their top-down RGB source.
+The public `spk_image` and `spk_result` APIs retain their CPU memory contracts.
+
+| Timing CSV `transport` | Conditions and data movement |
+|---|---|
+| `cuda-vulkan` | CUDA-enabled build and host callback, current CUDA context, matching device UUIDs, compatible strides and working Win32 external memory and semaphores. Device copies through one shared buffer avoid a full-frame host round trip. |
+| `cuda-staged` | Valid CUDA images with opposite pitch signs, forced staging or failed direct transfer. The adapter copies through pinned host memory and synchronizes the stream on each leg. After a failed direct attempt it waits five seconds before retrying direct transfer. |
+| `cpu` | Host supplies ordinary memory rows. The adapter prepares the upload and writes the result back to the host. Vulkan still renders the film and print. |
+
+Invalid layouts and missing CUDA contexts fail the CUDA callback. Never
+dereference a device pointer as a host row. With a host stream the final copy
+can finish after the callback. External semaphores order the handoffs and a CUDA
+event guards reuse of the shared buffer across streams. Without a stream the
+adapter waits for the output event before returning. The effect processes
+whole frames. This ordering does not introduce an independent render queue.
+
+For same-time device frames the engine compares RGB bits before reusing a
+negative. Alpha comes from the current frame. A negative hit can still require
+a new print. Keep `negative_cached`, `result_cache_hit` and the host's own cache
+separate. Callback duration alone cannot measure delivery throughput.
+
+Set `SPEKTRALAB_OFX_CUDA=staged` before launching Resolve to force staging on
+CUDA frames. Value `0` also declines CUDA at description time. A host with
+cached capabilities can still send CUDA frames, which then use staging.
+Check the actual path in the CSV or the input guide after a successful render.
+See [adapter](ofx/src/cuda_adapter.cpp) and [synchronization](engine/src/gpu/vulkan_cuda.cpp).
+
+### 23.2 Persisted OFX choices
+
+The standard ID remains `com.spektralab.ofx.film`. Each choice defaults to
+index 0. The labels can change with the Resolve UI language. Preserve indices.
+
+| OFX ID | 0 | 1 | 2 |
+|---|---|---|---|
+| `working_color_space` | Rec.2020 Linear | Rec.709 / sRGB primaries, Linear | DaVinci Wide Gamut / DaVinci Intermediate |
+| `scan_gamut` | Follow working primaries, CAM16 | sRGB scan with CAM16, convert back to working primaries | Grading, working primaries, CAM16 off |
+| `output_precision` | Auto | Always float32 | Invalid |
+
+Auto selects float32 if either working space or scan is 2. Otherwise it keeps
+the legacy 0–1 RGBA16 conversion. Host I/O stays float RGBA in all cases.
+Only the Grading scan disables CAM16 gamut and lightness compression.
+Film and paper curves remain active. Float storage cannot recover detail lost
+on those curves.
+
+OFX opens with `auto_exposure=false`. The old automatic and locked exposure
+controls in §18 no longer apply to OFX. Other engine clients retain those
+fields. `exposure_compensation_ev` controls manual film exposure, default 0 EV.
+Grades relying on metering or locked EV may change on upgrade.
+
+### 23.3 Windows engine parameters
 
 Windows adds `output_gamut_compression` at `io.output_gamut_compress.algorithm`
 (string, PRINT, non-live, default `cam16ucs`, alternative `off`). Reject other
-values. Changing this field rebuilds the print setup and retains the negative.
-OFX scan choices 0 and 1 retain CAM16. Choice 2 follows the output primaries
-and disables CAM16 gamut and lightness mapping.
+values. Scan index 1 sets `scan_color_space` to `sRGB`. Indices 0 and 2 set it
+to the empty string. Changing scan rebuilds print setup and retains a valid
+negative. Changing working space invalidates the negative.
 
-Working space 2 sets both colour spaces to `DaVinci Wide Gamut` and enables
-both transfer flags. Vulkan mode 5 decodes DaVinci Intermediate before the film
-and encodes after the scan. This is independent of the density-only digital
-intermediate. Changing working space invalidates the negative. Either choice 2
-forces float output even at precision index 0. Other combinations retain §21.
+Working space 2 sets `input_color_space` and `output_color_space` to
+`DaVinci Wide Gamut` and enables `input_cctf_decoding` and `output_cctf_encoding`.
+Vulkan mode 5 decodes Intermediate before the film and encodes after the scan.
+Both flags are false in the two linear modes, including after switching back.
+The density-only digital intermediate is independent of this transfer function.
+Match the signal at the actual node. Project settings alone do not determine
+Fusion input encoding. See [Resolve checks and limitations](docs/OFX-025-GRADING.zh-CN.md).

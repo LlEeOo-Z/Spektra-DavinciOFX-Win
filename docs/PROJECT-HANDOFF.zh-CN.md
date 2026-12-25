@@ -1,9 +1,9 @@
 # SpektraLab OFX / Windows 引擎项目交接文档
 
-> 更新于 2026-12-25。工作区为 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，开发机系统安装仍是 0.22（`fe07bc7`）。
+> 更新于 2026-12-25。工作区与开发机系统安装均为 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，安装核验见 §33。
 > [0.24 本机回归、散列及复跑方法](OFX-024-PERFORMANCE.zh-CN.md) · [下一步](../ofx/PLAN.md#2026-12-25-本机-025-候选)
 > 交接范围：`engine/` Windows Vulkan 引擎、`ofx/` DaVinci Resolve OFX 插件、相关测试、部署与性能路线  
-> 0.24 在 Resolve 使用隔离测试 ID，标准 ID 的安装包未替换系统插件。印相与扫描复测见 §26、§31，显存与 4K 独立对照见 §27–30。
+> 0.24、0.25 的 Resolve 实测均采用隔离 ID。标准 ID 安装后的旧工程复测待完成。印相与扫描复测见 §26、§31，显存与 4K 独立对照见 §27–30。
 > 插件 ID：`com.spektralab.ofx.film`  
 > 目标宿主：DaVinci Resolve（Windows，x64，float RGBA）  
 > 许可：引擎及插件按 GPL-3.0；引擎材料数据另含 CC BY-SA，分发时必须保留对应署名和许可文本
@@ -61,18 +61,12 @@
 
 ### 3.1 用户控件
 
-当前 OFX 面板提供：
+0.25 的主要控件见[控件说明](OFX-CONTROLS.zh-CN.md)。
 
-- `Working Color Space`
-  - `Rec.2020 (Linear)`，默认；
-  - `Rec.709 / sRGB (Linear, legacy)`，兼容旧项目；
-- 扫描目标色域，默认跟随工作空间，可选匹配桌面版 sRGB；
-- 16 个胶片 stock；
-- 8 个相纸 stock，或按胶片匹配印相材料，胶片选项下显示实际材料；
-- `Auto Exposure`；
-- `Camera EV`；
-- `Print Exposure`；
-- `Halation`。
+- 工作空间默认 Rec.2020 Linear，可选旧版 Rec.709 / sRGB Linear 或 DWG/Intermediate。
+- 扫描目标默认跟随工作空间，可选匹配桌面版 sRGB。调色优先与输出精度见[参数契约](../API-SPEC-callable-render-service.md#232-persisted-ofx-choices)。
+- 16 款胶片、8 款相纸，可按胶片匹配印相材料。胶片选项下显示实际材料。
+- 胶片曝光为手动控制，默认 0 EV。另有印相曝光、滤色、光晕强度与范围。
 
 默认是 `kodak_portra_400` → `kodak_portra_endura`。
 
@@ -81,7 +75,7 @@
 - `interactiveRenderStatus || renderQualityDraft`：使用引擎 `live` tier，长边 960 px，再双线性放大回 OFX 画布；
 - 最终渲染：使用 `full` tier，不缩放，不降低分辨率；
 - `live/full` 的负片缓存、completed cache 互相隔离；
-- 完全相同的宿主重复请求可以直接复用 completed result。
+- 主存路径可复用完全相同请求的成片结果。CUDA 路径的底片复用与成片复用分开判断。
 
 ### 3.3 已完成的关键工程
 
@@ -445,12 +439,12 @@ C:\Program Files\Common Files\OFX\Plugins\SpektraLab.ofx.bundle
 
 - 完全重启 Resolve；
 - 在 Effects 面板添加 `SpektraLab Film`；
-- 确认 Resolve 进程加载的插件为 0.22，记录路径与 SHA-256；
+- 确认 Resolve 进程加载的插件为 0.25，记录路径与 SHA-256；
 - 确认 bundle 内 `Contents\Resources\engine\profiles` 和 Vulkan 资源存在。
 
 ### 9.2 推荐色彩接线
 
-当前插件要求线性输入 / 输出，默认工作空间是 Rec.2020 Linear。建议：
+只有节点实际信号为 DWG/Intermediate 时才选择同名模式。RCM 时间线设置不能直接证明 Fusion 节点的编码，见[灰卡实测](OFX-025-GRADING.zh-CN.md)。以下示例使用默认的 Rec.2020 Linear。
 
 ```text
 素材 / 上游节点
@@ -753,7 +747,7 @@ $env:SPEKTRALAB_OFX_TIMING_LOG = "D:\project\SpektraLab-main\ofx\build\resolve-t
 - **单路性能已经做过一轮系统优化**：但仍不足以达到 5 分钟冷导出；
 - **下一步的瓶颈不在探针里**：必须取得 Resolve 真实计时和导出耗时；
 - **多帧并行不能凭感觉恢复**：现有数据否决过这条路线，必须重新达标；
-- **最终方案可能需要 GPU 互操作或内部时间线管线**，而不是继续堆 CPU worker。
+- 0.24 已实现 CUDA–Vulkan 互操作。先核对实际传输路径（§32），再分析等待时间。
 
 接手者最应该避免的两件事：
 
@@ -762,7 +756,7 @@ $env:SPEKTRALAB_OFX_TIMING_LOG = "D:\project\SpektraLab-main\ofx\build\resolve-t
 
 接手者最应该立即做的一件事：
 
-> 0.22 色彩验收见 §31。性能任务采集 `resolve-timing.csv` 和真实导出耗时，再按 `PLAN.md` 的 P3/P4/P5 决策树推进。
+> 0.22 色彩验收见 §31。性能任务采集 `resolve-timing.csv` 和真实导出耗时，按[当前验收计划](../ofx/PLAN.md#2026-12-25-本机-025-候选)推进。
 
 ---
 
@@ -1092,3 +1086,7 @@ RTX 5070 Laptop、3840×2160、锁定曝光 0 EV、光晕开启。进程限额 8
 本机 Resolve 21.1 通过 CUDA 流交付两张 4K 浮点 RGBA 图像。适配层在同一块显卡上与 Vulkan 共享一块缓冲。不能共享时走锁页主存中转，普通主存输入沿用原有接口。IIR 滤波每次预取 16 个值，保留每条线的递推顺序。胶片、相纸、扫描和输出设置保持不变。
 
 分进程首次导出 96 帧用时 34.41 → 8.41 秒。两轮重复合计 3.47 → 12.11 fps。三条传输路径的实测浮点帧逐位一致。960 帧重复片段首尾插件耗时接近，原「银杏」完整时间线、实际监看播放和其他机型待验。诊断时先看「检查输入／CST 接线」的上次传输方式，再核对日志。原始数据留在开发机 `ofx/build/perf-1220/`。详见[独立回归记录](OFX-024-PERFORMANCE.zh-CN.md)。
+
+## 33. 0.25 标准 ID 安装（2026-12-25）
+
+开发机已备份 0.22 并安装 0.25，清单 73 项一致，独立加载通过。插件 SHA-256 为 `F089FB480F86FDB6A0737DE8E032EE28311EFE509202EC6E87450B3AC20E83B7`。下一步用标准 ID 在 Resolve 重开旧工程副本。手动曝光项目检查逐像素一致性，依赖自动或锁定曝光的项目单独记录迁移差异。
