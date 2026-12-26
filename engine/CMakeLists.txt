@@ -66,6 +66,11 @@ target_include_directories(spektralab_pipeline PRIVATE
 )
 
 if(BUILD_TESTING)
+    add_executable(spk_profile_cache tests/profile_cache.cpp)
+    target_link_libraries(spk_profile_cache PRIVATE spektralab_core)
+    add_test(NAME spk_profile_cache
+        COMMAND spk_profile_cache "${CMAKE_CURRENT_SOURCE_DIR}/resources")
+
     add_executable(spk_dump_json tests/dump_json.cpp)
     target_link_libraries(spk_dump_json PRIVATE spektralab_core)
     add_test(NAME spk_core_schema

@@ -489,6 +489,9 @@ path, because "the call succeeded" is not evidence here.
 
 ### 10.2 Which params are live-mutable, and what the rest cost
 
+This section describes the historical Python service. See
+[§23.4](#234-windows-edit-invalidation) for the native Windows manual EV case.
+
 `schema.LIVE_MUTABLE` is deliberately four fields — `print_exposure`,
 `m_filter_shift`, `y_filter_shift`, `preflash_exposure` — the ones §1/§3
 verified. Everything else drops the pipeline and rebuilds it on next use,
@@ -1348,3 +1351,20 @@ Both flags are false in the two linear modes, including after switching back.
 The density-only digital intermediate is independent of this transfer function.
 Match the signal at the actual node. Project settings alone do not determine
 Fusion input encoding. See [Resolve checks and limitations](docs/OFX-025-GRADING.zh-CN.md).
+
+### 23.4 Windows edit invalidation
+
+The Windows working build after 0.25 keeps the public parameter schema and
+the `spk_set_params` reply unchanged. With `auto_exposure=false`, a validated
+delta containing only `exposure_compensation_ev` updates the existing pipeline.
+It still reports `shoot` and drops every tier's negative. The next film run
+reads the new EV. The next print recomputes the midgray compensation and
+enlarger tables. Other deltas follow the existing rebuild rules.
+
+An unchanged pipeline can keep its three print tables across input frames and
+tiers. Building a pipeline or applying any live delta invalidates them. Frame
+replacement still expires all image-derived caches. A separate per-engine
+cache can reuse parsed standalone profiles after checking the complete file
+contents. It holds at most four entries, each from a file no larger than
+256 KiB. Aliases still resolve their base on each load. Profile data, scan
+targets, transfer functions and the OFX choice indices are unchanged.

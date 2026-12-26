@@ -232,19 +232,49 @@ void override_info(const Json& in, ProfileInfo& info) {
 
 }  // namespace
 
+bool ProfileCache::find(const std::string& text, Profile& out) {
+    std::lock_guard<std::mutex> guard(lock_);
+    for (const auto& entry : entries_) {
+        if (entry.text == text) {
+            out = entry.profile;
+            return true;
+        }
+    }
+    return false;
+}
+
+void ProfileCache::remember(std::string text, const Profile& profile) {
+    // Bound retention independently of the number and size of user files.
+    if (text.size() > 256 * 1024) return;
+    std::lock_guard<std::mutex> guard(lock_);
+    for (const auto& entry : entries_) if (entry.text == text) return;
+    if (entries_.size() == 4) entries_.erase(entries_.begin());
+    entries_.push_back({std::move(text), profile});
+}
+
 bool load_profile(const std::string& resources_dir, const std::string& stock,
-                  Profile& out, std::string& error) {
+                  Profile& out, std::string& error, ProfileCache* cache) {
     if (!valid_stock_name(stock, error)) return false;
-    Json root;
-    if (!read_json(resources_dir + "/profiles/" + stock + ".json", root, error)) {
+    const auto path = resources_dir + "/profiles/" + stock + ".json";
+    std::string text;
+    if (!read_file(path, text, error)) {
         error = "no profile '" + stock + "' (" + error + ")";
         return false;
     }
+    if (cache && cache->find(text, out)) return true;
+    Json root;
+    if (!Json::parse(text, root, error)) {
+        error = "no profile '" + stock + "' (" + path + ": " + error + ")";
+        return false;
+    }
     if (!root.at("derived_from").is_string()) {
-        if (!out.from_json(root, error)) {
+        Profile parsed;
+        if (!parsed.from_json(root, error)) {
             error = "no profile '" + stock + "' (" + error + ")";
             return false;
         }
+        if (cache) cache->remember(std::move(text), parsed);
+        out = std::move(parsed);
         return true;
     }
 

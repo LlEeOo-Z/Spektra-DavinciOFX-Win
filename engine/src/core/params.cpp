@@ -682,15 +682,15 @@ bool digest(Params& p, const Json& neutral_filters, std::string& error) {
 
 bool init_params(const std::string& resources_dir, const std::string& film_stock,
                  const std::string& print_stock, const Json& neutral_filters,
-                 Params& out, std::string& error) {
-    if (!load_profile(resources_dir, film_stock, out.film, error)) return false;
-    if (!load_profile(resources_dir, print_stock, out.print, error)) return false;
+                 Params& out, std::string& error, ProfileCache* cache) {
+    if (!load_profile(resources_dir, film_stock, out.film, error, cache)) return false;
+    if (!load_profile(resources_dir, print_stock, out.print, error, cache)) return false;
     // RFC-028: the DI's printing density is the film's own paper's. A film
     // with none named (the positives, which the DI ignores) falls back to the
     // session's paper so the profile is always loadable.
     const std::string di_paper = out.film.info.target_print.empty() ? print_stock
                                                                      : out.film.info.target_print;
-    if (!load_profile(resources_dir, di_paper, out.di_paper, error)) return false;
+    if (!load_profile(resources_dir, di_paper, out.di_paper, error, cache)) return false;
     out.film_stock = out.film.info.stock.empty() ? film_stock : out.film.info.stock;
     out.print_stock = out.print.info.stock.empty() ? print_stock : out.print.info.stock;
     return digest(out, neutral_filters, error);

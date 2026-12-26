@@ -558,11 +558,12 @@ public:
     double pixel_size_um() const { return pixel_size_um_; }
 
     const Params& params() const { return params_; }
-    // The live-mutable print fields (`print_exposure`, the filter shifts,
-    // `preflash_exposure`) are written straight onto the baked copy; the print
-    // side re-derives its cheap constants every run, exactly as the reference
-    // does, because the service mutates them between renders.
-    void apply_live_delta(const Json& delta) { apply_delta(params_, delta); }
+    // Manual camera EV can affect midgray compensation, too. Invalidate on
+    // every delta so newly supported edits cannot inherit old print settings.
+    void apply_live_delta(const Json& delta) {
+        print_constants_ready_ = false;
+        apply_delta(params_, delta);
+    }
 
     int node_count() const { return node_count_; }
 
@@ -723,8 +724,7 @@ private:
     bool update_bw_references(std::string& error);
     void correction_line(double& m, double& q, double& midgray_corrected) const;
 
-    // Enlarger-side constants that a live filter-shift edit invalidates, so
-    // they are re-derived at the top of every `run_print`.
+    // Enlarger-side constants depend on the parameter tree, not frame pixels.
     bool refresh_print_constants(std::string& error);
 
     gpu::Gpu* gpu_;
@@ -825,7 +825,7 @@ private:
     uint32_t output_cctf_mode_ = 4;
     uint32_t input_cctf_mode_ = 4;
 
-    // print side, per run
+    bool print_constants_ready_ = false;
     gpu::BufferRef print_chd_, print_base_, print_ixs_;
     double print_gain_[3] = {1, 1, 1};
     double print_offset_[3] = {0, 0, 0};

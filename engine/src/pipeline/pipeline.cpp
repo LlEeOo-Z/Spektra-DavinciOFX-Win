@@ -118,6 +118,7 @@ bool Pipeline::alloc_like(const Image& img, Image& out, std::string& error) {
 // ---------------------------------------------------------------------------
 
 bool Pipeline::build(const Params& params, std::string& error) {
+    print_constants_ready_ = false;
     params_ = params;
     const Profile& film = params_.film;
     const Profile& print = params_.print;
@@ -1635,10 +1636,12 @@ namespace {
 }  // namespace
 
 bool Pipeline::refresh_print_constants(std::string& error) {
-    // Every value here changes when a filter shift does, and the filter shifts
-    // are live-mutable -- the caller writes them straight onto this pipeline
-    // between renders. So they are re-derived per print run, exactly as the
-    // reference's node body recomputes them per call.
+#ifdef _WIN32
+    // Reuse the existing three device tables across frames and tiers. No
+    // additional planes are retained. Only publish after all uploads and
+    // reference calculations have succeeded.
+    if (print_constants_ready_) return true;
+#endif
     if (!print_constants(*colour_, *blob_, params_, tc_lut_host_, baked_.tc_lut_side,
                          print_constants_, error)) return false;
 
@@ -1661,6 +1664,7 @@ bool Pipeline::refresh_print_constants(std::string& error) {
                                                   black_level_, white_level_);
     for (int c = 0; c < 3; ++c)
         print_exposure_gain_[c] = params_.enlarger.print_exposure * bw_gain;
+    print_constants_ready_ = true;
     return true;
 }
 
@@ -2511,9 +2515,6 @@ bool Pipeline::run_film_striped(const Image& in, Image& out, Progress* progress,
 }
 
 bool Pipeline::print_prefix(std::string& error) {
-    // The enlarger's cheap constants are re-derived on every print run,
-    // because `print_exposure` and the two filter shifts are live-mutable: the
-    // service writes them straight onto this pipeline between renders.
     if (!params_.io.scan_film && !di_active_ && !refresh_print_constants(error)) return false;
 
     // The print side's one seed for this run, on the same terms as the film

@@ -102,9 +102,11 @@ float advance(inout Recurrence state, float x) {
     return v.x;
 }
 
-float mix_output(uint index, uint channel, uint accumulate, float v) {
-    precise float mixed = accumulator.value[index] + mix_weights.value[channel] * v;
-    return accumulate != 0u ? mixed : v;
+float mix_output(uint index, float weight, uint accumulate, float v) {
+    // The horizontal pass never mixes. Do not read its dummy accumulator.
+    if (accumulate == 0u) return v;
+    precise float mixed = accumulator.value[index] + weight * v;
+    return mixed;
 }
 #endif
 
@@ -131,6 +133,8 @@ void main() {
         return;
     }
 #ifdef SPK_IIR_PREFETCH
+    // A whole line shares one weight. Read it once outside the recurrence.
+    float weight = accumulate != 0u ? mix_weights.value[channel] : 0.0;
     const uint chunk = 16u;
     float samples[chunk];
     vec2 first = vec2(image_data.value[base], 0.0);
@@ -155,13 +159,13 @@ void main() {
         [[unroll]] for (uint k = 0; k < chunk; ++k) {
             uint index = base + (i - 1u - k) * stride;
             float v = advance(state, samples[k]);
-            output_data.value[index] = mix_output(index, channel, accumulate, v);
+            output_data.value[index] = mix_output(index, weight, accumulate, v);
         }
     }
     while (i > 0u) {
         uint index = base + (--i) * stride;
         float v = advance(state, output_data.value[index]);
-        output_data.value[index] = mix_output(index, channel, accumulate, v);
+        output_data.value[index] = mix_output(index, weight, accumulate, v);
     }
 #else
     float x0 = image_data.value[base];

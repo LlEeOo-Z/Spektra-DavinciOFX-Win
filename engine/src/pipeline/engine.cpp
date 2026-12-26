@@ -280,10 +280,10 @@ struct spk_engine {
     // node-based, so a pointer into a value survives every later insert; the
     // same property `print_lut_buffers` relies on.
     std::unordered_map<std::string, std::vector<float>> cam16_cmax_f32;
-    // Shared by every pipeline this engine builds, which is the point: a
-    // slider outside LIVE_MUTABLE rebuilds the pipeline, and neither of these
-    // depends on what the slider changed.
+    // Separate from the session so a pipeline rebuild can reuse setup data.
+    // On Windows profile parsing is cached before any per-session edits.
     SetupCache setup_cache;
+    std::unique_ptr<ProfileCache> profile_cache;
     std::string math_mode;
     std::string cached_capabilities;
     std::string cached_schema;
@@ -619,6 +619,9 @@ spk_engine* spk_engine_create(const char* resources_dir, void* device) {
     g_error.clear();
     if (!resources_dir) { g_error = "resources_dir is null"; return nullptr; }
     auto engine = std::make_unique<spk_engine>();
+#ifdef _WIN32
+    engine->profile_cache = std::make_unique<ProfileCache>();
+#endif
     engine->resources_dir = resources_dir;
 
     std::string error;
@@ -720,7 +723,8 @@ spk_status spk_warm_up(spk_engine* engine, const char* film_stock, const char* p
     Params params;
     std::string error;
     auto t0 = std::chrono::steady_clock::now();
-    bool ok = init_params(engine->resources_dir, film, print, engine->neutral_filters, params, error);
+    bool ok = init_params(engine->resources_dir, film, print, engine->neutral_filters, params, error,
+                          engine->profile_cache.get());
     step("profiles", ok, std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - t0).count(), ok ? "" : error);
 
@@ -911,7 +915,7 @@ spk_session* open_frame(spk_engine* engine, const FrameIn& frame, const char* pa
 
     std::string error;
     if (!init_params(engine->resources_dir, film, print, engine->neutral_filters,
-                     session->params, error)) { g_error = error; return nullptr; }
+                     session->params, error, engine->profile_cache.get())) { g_error = error; return nullptr; }
     session->product_defaults = product_defaults;
     // The project convention, applied before the delta so an explicit
     // `output_color_space` still wins: ProPhoto RGB in, **ProPhoto RGB out**.
@@ -2101,7 +2105,14 @@ spk_status spk_set_params(spk_session* session, const char* params_delta_json, c
     }
 #endif
     const bool stock_change = delta.has("film_stock") || delta.has("print_stock");
-    const bool rebuild = stock_change || delta_needs_rebuild(delta);
+    bool rebuild = stock_change || delta_needs_rebuild(delta);
+#ifdef _WIN32
+    // Manual camera EV is read by node_exposure on every film run and by
+    // refresh_print_constants on the next print. It changes no baked tables or
+    // topology. Keep SHOOT invalidation below, including the other tiers.
+    if (!session->params.camera.auto_exposure && delta.fields().size() == 1 &&
+        delta.has("exposure_compensation_ev")) rebuild = false;
+#endif
     // The live tier is the one piece of cached state a print-layer field can
     // invalidate: `preview_long_edge` changes both the size of its image and
     // the resolution its cached negative was made at. Taken before the delta
@@ -2127,7 +2138,7 @@ spk_status spk_set_params(spk_session* session, const char* params_delta_json, c
         if (!init_params(engine->resources_dir,
                          current.at("film_stock").as_string(),
                          current.at("print_stock").as_string(),
-                         engine->neutral_filters, fresh, error)) {
+                         engine->neutral_filters, fresh, error, engine->profile_cache.get())) {
             g_error = error;
             return SPK_ERR_USER;
         }
@@ -2159,8 +2170,7 @@ spk_status spk_set_params(spk_session* session, const char* params_delta_json, c
         session->params = std::move(*next);
         session->pipeline = std::move(pipeline);
     } else {
-        // The live path: written straight onto the pipeline's own copy, which
-        // re-derives the enlarger's cheap constants on the next print run.
+        // Keep the pipeline's own copy in sync with the session.
         session->pipeline->apply_live_delta(delta);
     }
 
@@ -2184,10 +2194,12 @@ spk_status spk_set_params(spk_session* session, const char* params_delta_json, c
         }
     }
 
-    Json out = Json::object();
-    out.set("invalidated", Json(std::string(shoot ? "shoot" : "print")));
-    out.set("params", read_params(session->params));
-    if (out_json) *out_json = dup_json(out);
+    if (out_json) {
+        Json out = Json::object();
+        out.set("invalidated", Json(std::string(shoot ? "shoot" : "print")));
+        out.set("params", read_params(session->params));
+        *out_json = dup_json(out);
+    }
     return SPK_OK;
 }
 

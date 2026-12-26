@@ -28,8 +28,17 @@ dvec3 lerp32(dvec3 a, dvec3 b, float w) {
 }
 
 uvec3 resize(uint x, uint y) {
-    precise dvec2 position = (dvec2(x,y) + 0.5lf) * dvec2(meta.width,meta.height)
-                             / dvec2(meta.out_width,meta.out_height) - 0.5lf;
+    // A 960-pixel live tier commonly feeds HD, UHD or 8K. For exact
+    // power-of-two ratios the half-pixel centres and their scaled values
+    // are binary fractions. Keep the original division for rounded tiers.
+    uvec2 srcSize = uvec2(meta.width, meta.height);
+    uvec2 dstSize = uvec2(meta.out_width, meta.out_height);
+    precise dvec2 center = dvec2(x,y) + 0.5lf;
+    precise dvec2 position;
+    if (dstSize == srcSize * 4u) position = center * 0.25lf - 0.5lf;
+    else if (dstSize == srcSize * 2u) position = center * 0.5lf - 0.5lf;
+    else if (dstSize == srcSize * 8u) position = center * 0.125lf - 0.5lf;
+    else position = center * dvec2(srcSize) / dvec2(dstSize) - 0.5lf;
     dvec2 p = clamp(position, dvec2(0), dvec2(meta.width-1,meta.height-1));
     uvec2 lo = uvec2(p);
     uvec2 hi = min(lo + 1u, uvec2(meta.width-1,meta.height-1));

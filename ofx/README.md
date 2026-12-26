@@ -84,6 +84,10 @@ $resources = 'ofx/build/bundle/SpektraLab.ofx.bundle/Contents/Resources/engine'
 $photo = 'ofx/build/headroom-013-20261117/photo.gbrpf32'
 $ref = "ofx/build/reference-$(Get-Date -Format yyyyMMdd-HHmmss).raw"
 $env:SPEKTRALAB_OFX_CUDA = '1'
+& $probe $resources --preview-scales
+if ($LASTEXITCODE) { throw 'preview scale validation failed' }
+& $probe $resources $photo --settle 14
+if ($LASTEXITCODE) { throw 'full-quality restore failed' }
 & $probe $resources --stress-upload 2000
 if ($LASTEXITCODE) { throw 'stream ordering failed' }
 $env:SPEKTRALAB_OFX_IIR_PREFETCH = '0'
@@ -104,6 +108,20 @@ records an event after uploading its fixture and filling the output padding.
 The two non-blocking test streams wait on this event before consuming either
 buffer. With `--stress-upload` the source RGB is constant, the alpha and
 stride directions change, and every RGBA component is compared on each call.
+
+`--preview-scales` compares legacy and float output to the host adapter at
+2×, 4×, 8× and a rounded short edge. `--settle 14` alternates two films on
+the same frame and verifies the returned full-resolution pixels after each
+preview. Use `& $probe $resources $photo --recovery 22` to follow a sequence
+of exposure, filter and stock changes with 21 fresh full-resolution frames.
+The probe checks the first and last against the host path, and checks the
+dimensions and cache flags on every frame. Keep `end` and `after` separate
+from steady motion. For timing only, use `& $probe $resources $photo 22` on each build
+in alternating order. Pair each executable with its own resources and rebuild
+the probe explicitly after engine changes. The plug-in target alone can leave
+an older probe in Release. Separate `warm`, `warm-live` and `end` from the
+four repeated cases. Timing rows with `verified=0` need the separate
+`--capture` / `--compare` gate above.
 
 `python ofx/tools/package_windows.py` (Python 3.10+) checks the standard ID,
 compares the bundled resources to the source data and compiled shaders, and

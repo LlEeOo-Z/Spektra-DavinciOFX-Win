@@ -1,5 +1,6 @@
 #include "engine_bridge.hpp"
 #include "spektrafilm/spk_engine.h"
+#include "core/json.hpp"
 #include "gpu/gpu.hpp"
 #include "pipeline/float_result.hpp"
 #include <algorithm>
@@ -94,14 +95,67 @@ int main(int argc,char** argv) try {
     // and engine destruction, then supports an idempotent free.
     auto* engine=spk_engine_create(argv[1],nullptr); require(engine,"C engine create failed");
     spk_image image{};image.data=input.data();image.width=w;image.height=h;image.channels=4;
-    auto* session=spk_open(engine,&image,R"({"input_color_space":"ITU-R BT.2020","output_color_space":"ITU-R BT.2020","output_cctf_encoding":false,"auto_exposure":false,"grain_active":false,"grain_sublayers_active":false,"glare_active":false,"halation_active":false})",nullptr);
+    const std::string params=R"({"input_color_space":"ITU-R BT.2020","output_color_space":"ITU-R BT.2020","output_cctf_encoding":false,"auto_exposure":false,"grain_active":false,"grain_sublayers_active":false,"glare_active":false,"halation_active":false})";
+    auto* session=spk_open(engine,&image,params.c_str(),nullptr);
     require(session,"C session create failed");
     spk_float_result first{},second{};
     require(spk_render_float(session,"full",&first)==SPK_OK,"C float render failed");
     std::vector<float> snapshot(first.rgb,first.rgb+size_t(w)*h*3);
     require(spk_reprint_float(session,"full",&second)==SPK_OK&&second.negative_was_cached,"C float reprint failed");
     require(first.owner!=second.owner&&std::equal(snapshot.begin(),snapshot.end(),first.rgb),"C output reused active storage");
-    spk_float_result_free(&second);spk_session_release(session);spk_engine_destroy(engine);
+    spk_float_result_free(&second);
+
+    // A manual EV edit must invalidate both negatives without rebuilding the
+    // stock tables. Compare each tier to a fresh pipeline, including return to 0.
+    auto allocations = [&]() {
+        spk::Json report;
+        require(spk::Json::parse(spk_memory_report(engine), report, error), "invalid memory report");
+        double count = report.path("pool.audit.persistent_allocations").as_double(-1);
+        require(count > 0, "missing persistent allocation counter");
+        return count;
+    };
+    require(spk_render_float(session,"live",&second)==SPK_OK,"live priming failed");
+    spk_float_result_free(&second);
+    // Count after both tiers are primed. The first downscale can allocate
+    // persistent storage for its image or negative, independently of printing.
+    const auto initial_tables = allocations();
+    require(spk_reprint_float(session,"full",&second)==SPK_OK && second.negative_was_cached,
+            "full tier missing after live render");
+    spk_float_result_free(&second);
+    require(allocations()==initial_tables, "unchanged print reallocated persistent tables");
+    for (const char* ev : {"-1.25", "0.75", "0"}) {
+        std::string field = std::string(R"("exposure_compensation_ev":)") + ev;
+        auto before = allocations();
+        char* reply = nullptr;
+        const bool ask_for_reply = std::strcmp(ev, "0.75") == 0;
+        require(spk_set_params(session, ("{" + field + "}").c_str(),
+                               ask_for_reply ? &reply : nullptr)==SPK_OK, "EV edit failed");
+        if (ask_for_reply) {
+            spk::Json parsed;
+            const bool valid = reply && spk::Json::parse(reply, parsed, error);
+            spk_string_free(reply);
+            require(valid && parsed.at("invalidated").as_string()=="shoot" &&
+                    parsed.path("params.exposure_compensation_ev").as_double()==0.75,
+                    "manual EV reply lost invalidation layer or value");
+        }
+        require(allocations()==before, "manual EV rebuilt persistent pipeline tables");
+        auto fresh = params.substr(0,params.size()-1) + "," + field + "}";
+        auto* reference = spk_open(engine,&image,fresh.c_str(),nullptr);
+        require(reference, "EV reference open failed");
+        for (const char* tier : {"live", "full"}) {
+            spk_float_result edited{}, expected{};
+            require(spk_reprint_float(session,tier,&edited)==SPK_OK && !edited.negative_was_cached,
+                    "EV reused stale negative");
+            require(spk_render_float(reference,tier,&expected)==SPK_OK, "EV reference failed");
+            require(edited.width==expected.width && edited.height==expected.height &&
+                    !std::memcmp(edited.rgb,expected.rgb,size_t(edited.width)*edited.height*3*sizeof(float)),
+                    "EV edit differs from fresh pipeline");
+            spk_float_result_free(&edited);
+            spk_float_result_free(&expected);
+        }
+        spk_session_release(reference);
+    }
+    spk_session_release(session);spk_engine_destroy(engine);
     require(std::equal(snapshot.begin(),snapshot.end(),first.rgb),"C float result depends on engine lifetime");
     spk_float_result_free(&first);spk_float_result_free(&first);
     require(!first.rgb&&!first.owner&&!first.width,"float free left stale fields");

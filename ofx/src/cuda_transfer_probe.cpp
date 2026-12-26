@@ -243,6 +243,17 @@ struct Case {
         run("opaque-mutation", 3, s, full);
     }
 
+    void preview_scale(uint32_t scale) {
+        RenderSettings s;
+        s.halation_active = false;
+        for (bool floating : {false, true}) {
+            s.float_output = floating;
+            run(floating ? "scale-float" : "scale-16", 0, s, RenderQuality::Preview, floating);
+            if (stats.engine_width != 960 || stats.engine_height != h / scale)
+                throw std::runtime_error("unexpected live tier dimensions");
+        }
+    }
+
     void stress_upload(int count) {
         RenderSettings settings;
         settings.float_output = true;
@@ -258,7 +269,13 @@ struct Case {
         }
     }
 
-    void bench(int count) {
+    void require_fresh_full() const {
+        if (stats.negative_was_cached || stats.result_cache_hit ||
+            stats.engine_width != w || stats.engine_height != h)
+            throw std::runtime_error("expected a fresh full-resolution render");
+    }
+
+    void bench(int count, bool recovery) {
         constexpr auto full = RenderQuality::Full, live = RenderQuality::Preview;
         RenderSettings s;
         run("warm", 5, s, full);
@@ -278,17 +295,45 @@ struct Case {
             run("switch", 10, s, live, false,false,false,false);
         }
         run("end", 10, s, full);
+        require_fresh_full();
+        // The first returned frame alone can miss a delayed stall. Advance
+        // time to force fresh negatives without changing pixels or settings.
+        if (recovery) {
+            for (int i=0; i<20; ++i) {
+                run("after", i+50, s, full, false, false, false, i == 19);
+                require_fresh_full();
+            }
+        }
+    }
+
+    // Repeat the transition that occurs only once at the end of bench().
+    // Each switch invalidates the full negative, even at a fixed timestamp.
+    void settle(int count) {
+        RenderSettings s;
+        s.exposure_compensation_ev = -0.48;
+        s.y_filter_shift = -0.15;
+        s.m_filter_shift = -0.04;
+        run("warm", 10, s, RenderQuality::Full);
+        for (int i = 0; i < count; ++i) {
+            s.film_stock = (i & 1) ? "kodak_portra_400" : "kodak_ektar_100";
+            run("switch", 10, s, RenderQuality::Preview);
+            run("settle", 10, s, RenderQuality::Full);
+            require_fresh_full();
+        }
     }
 };
 }
 
 int main(int argc, char** argv) {
     if (argc<2 || argc>5) {
-        std::cerr << "Usage: cuda_transfer_probe resources [--stress-upload count | 4k.gbrpf32 [benchmark-pairs | --capture file | --compare file]]\n";
+        std::cerr << "Usage: cuda_transfer_probe resources [--preview-scales | --stress-upload count | 4k.gbrpf32 [benchmark-pairs | --recovery count | --settle count | --capture file | --compare file]]\n";
         return 2;
     }
     try {
-        if (argc == 5) {
+        const bool settle = argc == 5 && std::string(argv[3]) == "--settle";
+        const bool recovery = argc == 5 && std::string(argv[3]) == "--recovery";
+        const bool timed = argc == 4 || settle || recovery;
+        if (argc == 5 && !timed) {
             if (std::string(argv[3]) == "--compare") {
                 baseline.open(argv[4], std::ios::binary);
                 if (!baseline) throw std::runtime_error("cannot open frame baseline");
@@ -305,20 +350,29 @@ int main(int argc, char** argv) {
         check(cuCtxPushCurrent(context));
         std::cout << "case,width,height,engine_width,engine_height,transport,negative_cached,verified,cpu_ms,device_ms" << std::endl;
         const bool stress = argc == 4 && std::string(argv[2]) == "--stress-upload";
-        if (stress) {
+        const bool scales = argc == 3 && std::string(argv[2]) == "--preview-scales";
+        if (scales) {
+            // Include the rounded short edge of a near-UHD image. A ratio
+            // inferred from width alone would select the wrong mapping.
+            Case(argv[1], 1920, 1080, nullptr).preview_scale(2);
+            Case(argv[1], 3840, 2160, nullptr).preview_scale(4);
+            Case(argv[1], 7680, 432, nullptr).preview_scale(8);
+            Case(argv[1], 3840, 2159, nullptr).preview_scale(4);
+        } else if (stress) {
             const int count = std::stoi(argv[3]);
             if (count < 1 || count > 10000) throw std::runtime_error("invalid stress count");
             Case(argv[1], 257, 131, nullptr).stress_upload(count);
-        } else if (argc != 4) {
+        } else if (!timed) {
             Case(argv[1], 257, 131, nullptr).exercise();
             Case(argv[1], 1931, 1081, nullptr).exercise();
         }
-        if (!stress && argc >= 3) {
+        if (!stress && !scales && argc >= 3) {
             Case photo(argv[1], 3840, 2160, argv[2]);
-            if (argc == 4) {
-                const int n = std::stoi(argv[3]);
+            if (timed) {
+                const int n = std::stoi(argv[argc-1]);
                 if (n < 1 || n > 10000) throw std::runtime_error("invalid benchmark count");
-                photo.bench(n);
+                if (settle) photo.settle(n);
+                else photo.bench(n, recovery);
             }
             else photo.exercise();
         }

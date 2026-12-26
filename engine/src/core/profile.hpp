@@ -9,6 +9,7 @@
 // arrives (3, 256) instead of (256, 3) must fail at load, not silently
 // produce a plausible photograph.
 #pragma once
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -80,9 +81,21 @@ struct Profile {
     bool from_json(const Json& root, std::string& error);
 };
 
+// A few repeatedly selected materials. Only standalone profiles enter this
+// cache, before digest or any session edits. A hit requires identical bytes.
+class ProfileCache {
+public:
+    bool find(const std::string& text, Profile& out);
+    void remember(std::string text, const Profile& profile);
+private:
+    struct Entry { std::string text; Profile profile; };
+    std::mutex lock_;
+    std::vector<Entry> entries_;
+};
+
 // `<resources>/profiles/<stock>.json`, with the stock name validated as a
 // path component so a stock string off the wire cannot walk the filesystem.
 bool load_profile(const std::string& resources_dir, const std::string& stock,
-                  Profile& out, std::string& error);
+                  Profile& out, std::string& error, ProfileCache* cache = nullptr);
 
 }  // namespace spk
