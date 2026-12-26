@@ -1,3 +1,6 @@
+// The Metal build collects every src/gpu/*.cpp. Keep the Windows SDKs
+// outside that translation unit, including their preprocessor includes.
+#if defined(_WIN32) && defined(SPK_OFX_CUDA)
 #include "vulkan_cuda.hpp"
 
 #define WIN32_LEAN_AND_MEAN
@@ -223,3 +226,4 @@ void CudaExchange::reset() noexcept {
 CudaExchange::~CudaExchange() { reset(); }
 
 } // namespace spk::gpu
+#endif  // _WIN32 && SPK_OFX_CUDA
