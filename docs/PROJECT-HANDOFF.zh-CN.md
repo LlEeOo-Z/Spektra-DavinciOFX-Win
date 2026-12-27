@@ -1,7 +1,7 @@
 # SpektraLab OFX / Windows 引擎项目交接文档
 
-> 更新于 2026-12-26。系统安装为 12 月 25 日的 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，安装核验见 §33。工作区调参优化尚未安装，见 §34。
-> [0.24 本机回归、散列及复跑方法](OFX-024-PERFORMANCE.zh-CN.md) · [下一步](../ofx/PLAN.md#2026-12-25-本机-025-候选)
+> 更新于 2026-12-27。工作区为 [0.27 本机候选](OFX-027-PERFORMANCE.zh-CN.md)，见 §35。独立回归时系统安装的是 12 月 25 日的 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，见 §33。12 月 26 日的 0.25 优化基线见 §34。
+> [0.24 本机回归、散列及复跑方法](OFX-024-PERFORMANCE.zh-CN.md) · [下一步](../ofx/PLAN.md#下一步验收)
 > 交接范围：`engine/` Windows Vulkan 引擎、`ofx/` DaVinci Resolve OFX 插件、相关测试、部署与性能路线  
 > 0.24、0.25 的 Resolve 实测均采用隔离 ID。标准 ID 安装后的旧工程复测待完成。印相与扫描复测见 §26、§31，显存与 4K 独立对照见 §27–30。
 > 插件 ID：`com.spektralab.ofx.film`  
@@ -1091,8 +1091,16 @@ RTX 5070 Laptop、3840×2160、锁定曝光 0 EV、光晕开启。进程限额 8
 
 开发机已备份 0.22 并安装 0.25，清单 73 项一致，独立加载通过。插件 SHA-256 为 `F089FB480F86FDB6A0737DE8E032EE28311EFE509202EC6E87450B3AC20E83B7`。下一步用标准 ID 在 Resolve 重开旧工程副本。手动曝光项目检查逐像素一致性，依赖自动或锁定曝光的项目单独记录迁移差异。
 
-## 34. 调参优化（2026-12-26，工作区）
+## 34. 调参优化（2026-12-26，0.25 已推送）
 
 仅调整手动 EV 时沿用原管线，所有分辨率的底片仍失效。材料文件逐字节相同时复用解析结果，参数不变时复用印相表。仅在预览宽高同为精确 2、4、8 倍时简化坐标计算。IIR 预取路径按行读取混合权重，跳过无需累加的读取。滤波顺序、精度及材料不变。
 
 候选插件 SHA-256 以 `046E018A` 开头，独立构建保存在 `ofx/build/opt-1226/plugin/bundle/`。核验时连同 `spk_iir_df_lines.spv` 和 `spk_ofx_present.spv` 一起检查。使用 `--recovery 22` 跟踪连续调参后恢复全分辨率的 21 帧。详见[独立回归及复跑条件](OFX-025-GRADING.zh-CN.md#2026-12-26-独立调参回归)和[失效规则](../API-SPEC-callable-render-service.md#234-windows-edit-invalidation)。本轮未在 Resolve 中播放或导出。
+
+## 35. 0.27 本机候选（2026-12-27）
+
+基线提交 `797b4e6` 之后，`5e9a6c7` 为 Windows CUDA 源文件补上编译条件，修复了 Metal 构建误编该文件导致的头文件缺失。[跨后端对照](https://github.com/LlEeOo-Z/Spektra-DavinciOFX-Win/actions/runs/51938681475)已通过，未改像素容差。该结果只覆盖已推送的 0.25。
+
+0.27 在支持互操作的 NVIDIA 设备上使用分块 FIR，保留纵向再横向的运算顺序，首次累加省去零平面。原尺寸直传合并传统 16 位量化和写回。多个分量仍各自调度。调试时分别用 `SPEKTRALAB_OFX_TILED_FIR=0` 和 `SPEKTRALAB_OFX_FUSED_OUTPUT=0` 恢复旧路径。使用整包，勿混用其他构建的着色器。
+
+标准 ID 的干净构建位于 `ofx/build/v027/clean/plugin/bundle/`，插件 SHA-256 以 `5B153997` 开头。参考[独立回归、散列和复跑方法](OFX-027-PERFORMANCE.zh-CN.md)。独立测试期间未替换系统插件。安装后以整包清单和实际加载路径为准。下一步在不同 Resolve 进程中核对同一工程副本的显示延迟、长片导出及逐帧画面。

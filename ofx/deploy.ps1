@@ -76,9 +76,9 @@ if ($packaged) {
 $required = @($binary, "$resources/spektrafilm_constants.bin", "$resources/profiles/kodak_portra_400.json",
               "$resources/profiles/kodak_portra_endura.json", "$resources/vulkan/spk_iir_df_acc.spv",
               "$resources/vulkan/spk_cctf_decode.spv", "$resources/vulkan/spk_cctf_encode_matrix.spv")
-if ($packaged -and $manifest.cuda) {
+if (($packaged -and $manifest.cuda) -or $expected.ContainsKey("$resources/vulkan/spk_ofx_present.spv")) {
     $required += @("$resources/vulkan/spk_ofx_input.spv", "$resources/vulkan/spk_ofx_present.spv",
-                   "$resources/vulkan/spk_iir_df_lines.spv")
+                   "$resources/vulkan/spk_iir_df_lines.spv", "$resources/vulkan/spk_fir_tile.spv")
 }
 foreach ($key in $required) {
     if (!$expected.ContainsKey($key)) { throw "Incomplete bundle: $key" }

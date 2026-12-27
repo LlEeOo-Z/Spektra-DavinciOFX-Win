@@ -168,7 +168,9 @@ int main() {
             check_repack();
         }
         using namespace spektralab::ofx::ui;
-        if (render_info("cuda-vulkan", true).find(u8"显存直传") == std::string::npos ||
+        if (render_info("cuda-vulkan", true).find("SpektraLab OFX 0.27\n") != 0 ||
+            render_info("cpu", false).find("SpektraLab OFX 0.27\n") != 0 ||
+            render_info("cuda-vulkan", true).find(u8"显存直传") == std::string::npos ||
             render_info("cuda-staged", false).find("host memory") == std::string::npos ||
             render_info("cpu", true).find(u8"主存") == std::string::npos ||
             render_info(nullptr, false).find("No completed") == std::string::npos)

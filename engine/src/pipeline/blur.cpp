@@ -1,4 +1,7 @@
 #include "blur.hpp"
+#ifdef SPK_OFX_CUDA
+#include "gpu/ofx_exchange.hpp"
+#endif
 
 #include <cmath>
 #include <cstring>
@@ -38,7 +41,7 @@ bool Blur::fir(const Image& img, const double sigmas[3], double truncate, const 
         else { kernels[c].assign(1, 1.0); radii[c] = 0; }
     }
     const size_t R = std::max(radii[0], std::max(radii[1], radii[2]));
-    if (R == 0 && active[0] && active[1] && active[2] && !acc) { out = img; return true; }
+    if (R == 0 && active[0] && active[1] && active[2] && !acc && !weight) { out = img; return true; }
 
     std::vector<float> table(3 * (2 * R + 1), 0.0f);
     for (int c = 0; c < 3; ++c) {
@@ -54,14 +57,34 @@ bool Blur::fir(const Image& img, const double sigmas[3], double truncate, const 
     const auto filter = gpu::Arg::inline_bytes(table.data(), table.size());
     const auto mix = gpu::Arg::inline_bytes(wtf, 3);
 
+#ifdef SPK_OFX_CUDA
+    // A group produces two rows, with R extra columns on each side.
+    // The workgroup keeps the vertical intermediates in shared memory.
+    if (R <= 9 && gpu::ofx_tiled_fir(gpu_)) {
+        if (!alloc_like(img, out, error)) return false;
+        const size_t span = 128 - 2 * R;
+        const size_t groups = ((img.w + span - 1) / span) * ((img.h + 1) / 2);
+        // 0 = plain, 1 = add to the previous plane, 2 = start from +0.
+        const uint32_t meta[] = {img.h, img.w, uint32_t(R), acc ? 1u : (weight ? 2u : 0u)};
+        return gpu_->dispatch("spk_fir_tile",
+            {gpu::Arg::buf(img.buf), filter, gpu::Arg::buf(acc ? acc->buf : img.buf),
+             mix, gpu::Arg::inline_bytes(meta, 4), gpu::Arg::buf(out.buf)},
+            groups * 256, error);
+    }
+#endif
+
     // The reference runs vertical then horizontal, and the fused multiply-add
     // rides on the second pass.
     Image tmp;
     if (!alloc_like(img, tmp, error)) return false;
     if (!alloc_like(img, out, error)) return false;
-    const gpu::BufferRef& dummy = acc ? acc->buf : img.buf;
+    gpu::BufferRef dummy = acc ? acc->buf : img.buf;
+    if (!acc && weight) {
+        dummy = gpu_->alloc_zeroed(img.bytes(), error);
+        if (!dummy) return false;
+    }
     const uint32_t meta_v[6] = {img.h, img.w, uint32_t(R), 0, 0, 0};
-    const uint32_t meta_h[6] = {img.h, img.w, uint32_t(R), 1, acc ? 1u : 0u, 0};
+    const uint32_t meta_h[6] = {img.h, img.w, uint32_t(R), 1, (acc || weight) ? 1u : 0u, 0};
     const size_t n = img.pixels();
     if (!gpu_->dispatch("spk_sep_fir_acc",
                         {gpu::Arg::buf(img.buf), filter, gpu::Arg::buf(dummy),
@@ -188,10 +211,20 @@ bool Blur::gaussian(const Image& img, const double sigma[3], Image& out, std::st
     bool use_fir[3], use_iir[3];
     bool any_fir = false, any_iir = false;
     for (int c = 0; c < 3; ++c) {
-        use_fir[c] = sigma[c] > 0.0 && sigma[c] < kSmallSigmaMax;
+        use_fir[c] = is_fir(sigma[c]);
         use_iir[c] = sigma[c] >= kSmallSigmaMax;
         any_fir |= use_fir[c];
         any_iir |= use_iir[c];
+    }
+    // The tiled FIR can supply zero in registers. IIR and mixed channels
+    // still need an actual plane for their final multiply-add.
+    Image zero;
+    if (!acc && weight) {
+        if (!any_iir) return fir(img, sigma, truncate, use_fir, out, error, nullptr, weight);
+        zero.h = img.h; zero.w = img.w; zero.c = img.c;
+        zero.buf = gpu_->alloc_zeroed(img.bytes(), error);
+        if (!zero.buf) return false;
+        acc = &zero;
     }
     if (!acc) {
         Image cur = img;
@@ -247,11 +280,7 @@ bool Blur::mixture(const Image& img, const std::vector<Component>& components, I
                 const double a[3] = {0.0, 0.0, 0.0};
                 if (!lincomb(img, img, a, comp.weight, acc, error)) return false;
             } else {
-                Image zero;
-                zero.h = img.h; zero.w = img.w; zero.c = img.c;
-                zero.buf = gpu_->alloc_zeroed(img.bytes(), error);
-                if (!zero.buf) return false;
-                if (!gaussian(img, comp.sigma, acc, error, truncate, &zero, comp.weight)) return false;
+                if (!gaussian(img, comp.sigma, acc, error, truncate, nullptr, comp.weight)) return false;
             }
             have_acc = true;
         } else {

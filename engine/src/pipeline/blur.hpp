@@ -28,6 +28,7 @@ public:
     // `acc + weight * G(img)` with the multiply-add fused into the last pass
     // -- which is what keeps a three-component exponential PSF at three blurs
     // instead of three blurs plus three full-frame adds.
+    // A weight without an accumulator starts a mixture from positive zero.
     bool gaussian(const Image& img, const double sigma[3], Image& out, std::string& error,
                   double truncate = 3.0, const Image* acc = nullptr, const double* weight = nullptr);
 

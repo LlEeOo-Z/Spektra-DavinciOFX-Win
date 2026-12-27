@@ -9,14 +9,14 @@ are on `main`. [中文插件介绍](../docs/OFX-INTRO.zh-CN.md)
 Use 64-bit Visual Studio 2022 with C++ desktop development, CMake 3.20 or
 later, the Vulkan SDK for headers and `glslangValidator`, and a Vulkan-capable
 graphics driver to render. Run from the repository root in PowerShell.
-For the 0.25 accelerated build set `$sdk` to the NVIDIA CUDA Toolkit root that
+For the 0.27 accelerated build set `$sdk` to the NVIDIA CUDA Toolkit root that
 contains `include/cuda.h` and `lib/x64/cuda.lib`. The plug-in uses the driver
 API and delay-loads nvcuda.dll. Users do not need the SDK. Set `$sdk = ''`
 for a host-memory-only build. Keep the SDK option consistent in both trees.
 
 ```powershell
 $sdk = $env:CUDA_PATH
-$engine = Join-Path $PWD 'build/windows-ofx025'
+$engine = Join-Path $PWD 'build/windows-ofx027'
 cmake -S engine -B $engine -G "Visual Studio 17 2022" -A x64 "-DSPEKTRALAB_CUDA_ROOT=$sdk" -DSPEKTRALAB_REQUIRE_VULKAN=ON -DSPEKTRALAB_BUILD_NATIVE_RAW=OFF -DBUILD_TESTING=OFF
 cmake --build $engine --config Release --target spektralab_engine
 cmake -S ofx -B ofx/build -G "Visual Studio 17 2022" -A x64 "-DSPEKTRALAB_CUDA_ROOT=$sdk" "-DSPEKTRALAB_ENGINE_BUILD=$engine" "-DSPEKTRALAB_ENGINE_RESOURCES=$engine/resources" -DSPEKTRALAB_OFX_TEST_ID=OFF
@@ -34,7 +34,12 @@ without installing anything.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\ofx\deploy.ps1"
 ```
 
-0.25 removes auto exposure and saved locks. Check old grades on project copies. Select DWG / Intermediate only on nodes receiving that encoding. Grading skips CAM16 compression. Both options force float32. [Resolve checks](../docs/OFX-025-GRADING.zh-CN.md)
+0.27 keeps the manual exposure, scan targets and grading controls from 0.25.
+Check pre-0.25 grades that used automatic exposure or saved locks on project
+copies. Select DWG / Intermediate only on nodes receiving that encoding.
+Grading skips CAM16 compression. Both options force float32.
+[Resolve checks for 0.25](../docs/OFX-025-GRADING.zh-CN.md) ·
+[0.27 standalone comparisons](../docs/OFX-027-PERFORMANCE.zh-CN.md)
 
 Add **SpektraLab Film** in Resolve. With the default mode, convert the input
 from its actual gamut and transfer function to Rec.2020 Linear before the
@@ -69,6 +74,16 @@ launch. `SPEKTRALAB_OFX_CUDA=staged` forces staging of CUDA frames.
 `SPEKTRALAB_OFX_CUDA=0` also declines CUDA at describe time. A host with
 cached capabilities may still deliver CUDA frames, which will be staged.
 `SPEKTRALAB_OFX_IIR_PREFETCH=0` selects the original IIR shader independently.
+`SPEKTRALAB_OFX_TILED_FIR=0` restores the separate vertical and horizontal
+passes for small blurs. `SPEKTRALAB_OFX_FUSED_OUTPUT=0` restores the packed
+16-bit intermediate on native-size CUDA output. Change one variable per
+diagnostic run and restart the host. Use the matching shaders for each build.
+
+For the direct filter and quantization tests configure the CUDA-enabled
+engine with `-DBUILD_TESTING=ON` in a separate directory. Build only
+`spk_ofx_filters` and run `ctest --test-dir $engine -C Release -R '^spk_ofx_filters$' --output-on-failure`.
+The test skips when the tiled path is unavailable. A skip gives no GPU
+parity evidence.
 
 Use a separate build directory and `-DSPEKTRALAB_OFX_TEST_ID=ON` for
 side-by-side tests. Only the test ID reads `SPEKTRALAB_OFX_TEST_TIMING_LOG`.
@@ -91,9 +106,13 @@ if ($LASTEXITCODE) { throw 'full-quality restore failed' }
 & $probe $resources --stress-upload 2000
 if ($LASTEXITCODE) { throw 'stream ordering failed' }
 $env:SPEKTRALAB_OFX_IIR_PREFETCH = '0'
+$env:SPEKTRALAB_OFX_TILED_FIR = '0'
+$env:SPEKTRALAB_OFX_FUSED_OUTPUT = '0'
 & $probe $resources $photo --capture $ref
 if ($LASTEXITCODE) { throw 'capture failed' }
 $env:SPEKTRALAB_OFX_IIR_PREFETCH = '1'
+$env:SPEKTRALAB_OFX_TILED_FIR = '1'
+$env:SPEKTRALAB_OFX_FUSED_OUTPUT = '1'
 & $probe $resources $photo --compare $ref
 if ($LASTEXITCODE) { throw 'direct comparison failed' }
 $env:SPEKTRALAB_OFX_CUDA = 'staged'

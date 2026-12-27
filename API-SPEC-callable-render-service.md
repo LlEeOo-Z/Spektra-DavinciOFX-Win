@@ -1279,7 +1279,7 @@ retains a cached negative. OFX 0.22 introduced `scan_gamut` indices 0 and 1.
 The sRGB scan changes the mapping target independently of the working space.
 See §23.2 for the third option and the encoded input/output mode.
 
-## 23. Manual OFX and grading output (Windows 0.25)
+## 23. Manual OFX and grading output (Windows 0.25–0.27)
 
 ### 23.1 Windows frame transport
 
@@ -1307,6 +1307,14 @@ For same-time device frames the engine compares RGB bits before reusing a
 negative. Alpha comes from the current frame. A negative hit can still require
 a new print. Keep `negative_cached`, `result_cache_hit` and the host's own cache
 separate. Callback duration alone cannot measure delivery throughput.
+
+In 0.27, direct native-size legacy output may compute the 16-bit RGB codes
+in the presentation shader and look up the same normalized floats. Resized
+legacy previews still quantize before interpolation. Floating output keeps
+its own path. Tiled FIR on supported Windows NVIDIA devices keeps the same
+per-channel taps, vertical-then-horizontal order, reflected image boundaries
+and float32 mixture order. Neither optimization changes the frame layout,
+the transfer labels, current-frame alpha or the public ABI.
 
 Set `SPEKTRALAB_OFX_CUDA=staged` before launching Resolve to force staging on
 CUDA frames. Value `0` also declines CUDA at description time. A host with

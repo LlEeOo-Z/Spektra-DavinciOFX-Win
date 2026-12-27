@@ -1563,10 +1563,17 @@ bool present(gpu::Gpu* gpu, const Image& rgb, const DeviceFrame& frame, gpu::Buf
              bool floating, std::string& error) {
     auto* codes = gpu::ofx_code_table(gpu, error);
     if (!codes) return false;
-    auto pixels = floating ? rgb.buf : encode_rgba16(gpu, rgb, rgb.w, error);
+    // Native-size delivery can convert each RGB pixel directly to its
+    // legacy code. A resized preview must still quantize before interpolation.
+    static const bool fuse = [] {
+        const char* value = std::getenv("SPEKTRALAB_OFX_FUSED_OUTPUT");
+        return !value || std::strcmp(value, "0") != 0;
+    }();
+    const bool direct16 = fuse && !floating && rgb.w == frame.width && rgb.h == frame.height;
+    auto pixels = (floating || direct16) ? rgb.buf : encode_rgba16(gpu, rgb, rgb.w, error);
     if (!pixels) return false;
     const uint32_t meta[] = {rgb.w, rgb.h, rgb.w, frame.width, frame.height,
-                              frame.output_pitch > 0, floating};
+                              frame.output_pitch > 0, direct16 ? 2u : uint32_t(floating)};
     return gpu->dispatch("spk_ofx_present",
         {gpu::Arg::buf(pixels), gpu::Arg::inline_bytes(meta, 7), gpu::Arg::buf(codes),
          gpu::Arg::buf(rgba)}, size_t(frame.width) * frame.height, error) && gpu->flush(error);

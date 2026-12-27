@@ -1,0 +1,73 @@
+#version 450
+
+// Each 128x2 group computes the vertical pass including the neighbouring
+// columns needed for the horizontal pass. Only the interior writes output.
+// Both passes follow spk_sep_fir_acc in tap order and keep float32 rounding.
+layout(local_size_x = 256) in;
+layout(binding=0, std430) readonly buffer Input { float value[]; } image_data;
+layout(binding=1, std430) readonly buffer Weights { float value[]; } weights;
+layout(binding=2, std430) readonly buffer Accumulator { float value[]; } accumulator;
+layout(binding=3, std430) readonly buffer MixWeights { float value[]; } mix_weights;
+layout(binding=4, std430) readonly buffer Meta {
+    uint height, width, radius, accumulate;
+} meta;
+layout(binding=5, std430) writeonly buffer Output { float value[]; } output_data;
+
+shared float red[256], green[256], blue[256];
+
+uint reflect_index(int index, uint length) {
+    uint folded = index < 0 ? uint(-(index + 1)) : uint(index);
+    uint j = folded % (2u * length);
+    return j >= length ? (2u * length - 1u - j) : j;
+}
+
+vec3 filter_weight(uint tap, uint taps) {
+    return vec3(weights.value[tap], weights.value[taps + tap], weights.value[2u * taps + tap]);
+}
+
+void main() {
+    const uint columns = 128u;
+    const uint rows = 256u / columns;
+    uint tile_width = columns - 2u * meta.radius;
+    uint tiles = (meta.width + tile_width - 1u) / tile_width;
+    uint group = gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x;
+    uint lane = gl_LocalInvocationIndex;
+    uint column = lane % columns;
+    uint x = (group % tiles) * tile_width + column;
+    uint y = (group / tiles) * rows + lane / columns;
+    uint taps = 2u * meta.radius + 1u;
+
+    // Edge tiles reflect against the image, never against the tile itself.
+    vec3 vertical = vec3(0.0);
+    if (y < meta.height) {
+        uint sx = reflect_index(int(x) - int(meta.radius), meta.width);
+        bool interior = y >= meta.radius && y + meta.radius < meta.height;
+        for (uint tap = 0u; tap < taps; ++tap) {
+            int sy = int(y + tap) - int(meta.radius);
+            uint row = interior ? uint(sy) : reflect_index(sy, meta.height);
+            uint i = (row * meta.width + sx) * 3u;
+            vertical += vec3(image_data.value[i], image_data.value[i+1u],
+                             image_data.value[i+2u]) * filter_weight(tap, taps);
+        }
+    }
+    red[lane] = vertical.r;
+    green[lane] = vertical.g;
+    blue[lane] = vertical.b;
+    barrier();
+
+    if (column >= tile_width || x >= meta.width || y >= meta.height) return;
+    vec3 sum = vec3(0.0);
+    for (uint tap = 0u; tap < taps; ++tap) {
+        uint i = lane + tap;
+        sum += vec3(red[i], green[i], blue[i]) * filter_weight(tap, taps);
+    }
+    uint dst = (y * meta.width + x) * 3u;
+    if (meta.accumulate != 0u) {
+        vec3 prior = meta.accumulate == 2u ? vec3(0.0) :
+            vec3(accumulator.value[dst], accumulator.value[dst+1u], accumulator.value[dst+2u]);
+        sum = prior + sum * vec3(mix_weights.value[0], mix_weights.value[1], mix_weights.value[2]);
+    }
+    output_data.value[dst] = sum.r;
+    output_data.value[dst+1u] = sum.g;
+    output_data.value[dst+2u] = sum.b;
+}

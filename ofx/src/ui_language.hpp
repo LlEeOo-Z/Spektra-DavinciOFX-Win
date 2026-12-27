@@ -19,7 +19,7 @@ inline std::string render_info(const char* method, bool zh) {
         text = zh ? u8"上次渲染通过主存中转 CUDA 图像" : "Last render staged CUDA images through host memory";
     else
         text = zh ? u8"上次渲染使用主存图像和 Vulkan 引擎" : "Last render used host images and the Vulkan engine";
-    return std::string("SpektraLab OFX 0.25\n") + text + "\n";
+    return std::string("SpektraLab OFX " SPK_OFX_VERSION_TEXT "\n") + text + "\n";
 }
 
 // Resolve stores its UI choice separately from the Windows UI language.

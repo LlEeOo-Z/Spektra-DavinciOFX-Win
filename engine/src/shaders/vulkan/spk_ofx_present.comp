@@ -4,13 +4,19 @@
 layout(local_size_x = 256) in;
 layout(binding=0, std430) readonly buffer Rendered { uint bits[]; } src;
 layout(binding=1, std430) readonly buffer Metadata {
-    uint width, height, stride, out_width, out_height, bottom_up, floating;
+    uint width, height, stride, out_width, out_height, bottom_up, mode;
 } meta;
 layout(binding=2, std430) readonly buffer Codes { uint bits[]; } codes;
 layout(binding=3, std430) buffer Shared { uvec4 pixels[]; } dst;
 
 uvec3 sample_bits(uint i) {
-    if (meta.floating != 0u) {
+    if (meta.mode == 2u) {
+        // Match spk_to_rgba16.comp before looking up the host's exact
+        // normalized codes. Only used when no resampling is needed.
+        vec3 rgb = uintBitsToFloat(uvec3(src.bits[3*i],src.bits[3*i+1],src.bits[3*i+2]));
+        return uvec3(clamp(rgb, 0.0, 1.0) * 65535.0 + 0.5);
+    }
+    if (meta.mode == 1u) {
         uvec3 v = uvec3(src.bits[3*i],src.bits[3*i+1],src.bits[3*i+2]);
         return mix(v, uvec3(0), greaterThanEqual(v & 0x7fffffffu, uvec3(0x7f800000u)));
     }
@@ -47,7 +53,7 @@ uvec3 resize(uint x, uint y) {
     uvec3 b = sample_bits(lo.y*meta.stride + hi.x);
     uvec3 c = sample_bits(hi.y*meta.stride + lo.x);
     uvec3 d = sample_bits(hi.y*meta.stride + hi.x);
-    if (meta.floating != 0u) {
+    if (meta.mode == 1u) {
         dvec3 top = lerp32(uintBitsToFloat(a), uintBitsToFloat(b), w.x);
         dvec3 bottom = lerp32(uintBitsToFloat(c), uintBitsToFloat(d), w.x);
         return floatBitsToUint(vec3(lerp32(top,bottom,w.y)));
@@ -65,7 +71,7 @@ void main() {
     if (meta.bottom_up != 0u) y = meta.out_height - 1u - y;
     uvec3 pixel = meta.width == meta.out_width && meta.height == meta.out_height
                 ? sample_bits(y * meta.stride + x) : resize(x,y);
-    if (meta.floating == 0u)
+    if (meta.mode != 1u)
         pixel = uvec3(codes.bits[pixel.r], codes.bits[pixel.g], codes.bits[pixel.b]);
     dst.pixels[i].rgb = pixel;
 }

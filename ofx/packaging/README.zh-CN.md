@@ -1,4 +1,6 @@
-# SpektraLab Film OFX 0.25 · Windows x64 候选版
+# SpektraLab Film OFX 0.27 · Windows x64 候选版
+
+0.27 优化了小半径模糊和原尺寸 16 位输出。胶片、相纸、曝光、扫描目标和色彩空间选项沿用 0.25。请整体安装，勿单独替换 `.ofx` 文件。旧版着色器与新版插件不能混用。
 
 0.25 移除了逐帧测光和测光锁定。胶片曝光默认 0 EV。前置曝光改变底片落在曲线上的位置，反差会随之变化。要调整成片亮度和影调，请在插件后、输出变换前调色。旧工程若用过自动或锁定曝光，请先备份工程，用副本核对画面。需要原效果时保留旧插件与原工程。
 
@@ -22,7 +24,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -VerifyIns
 - 要求 Windows x64、支持 Vulkan 的 GPU 和驱动，以及 Microsoft Visual C++ v14 x64 运行库。安装插件无需 CUDA Toolkit。
 - Resolve 提供 CUDA 图像且同一块 NVIDIA 显卡允许共享时，插件优先在显存中传输。不能共享时经主存中转。宿主提供主存图像时继续使用 Vulkan 渲染。
 - 排查问题可在启动 Resolve 的 PowerShell 进程里先设置 `$env:SPEKTRALAB_OFX_CUDA='0'` 禁用直传。宿主仍提供 CUDA 帧时会中转。单独设置 `$env:SPEKTRALAB_OFX_IIR_PREFETCH='0'` 可关闭滤波预取。关闭这个终端，正常启动 Resolve 即可恢复默认环境。
-- 本机实测覆盖 RTX 5070 Laptop、Resolve Studio 21.1 的独立测试工程。其他显卡、主机和项目速度需实测。
+- 单独设置 `$env:SPEKTRALAB_OFX_TILED_FIR='0'` 可恢复分两次执行的小半径模糊。设置 `$env:SPEKTRALAB_OFX_FUSED_OUTPUT='0'` 可恢复原尺寸 16 位输出的中间缓冲。每次只改一个选项，重启 Resolve 后比较。
+- 0.27 在 RTX 5070 Laptop 上通过独立探针检查。Resolve Studio 21.1 的历史工程数据来自早期版本，0.27 的播放和实际导出速度仍需在宿主中复测。
 
 ## 色彩与接线
 

@@ -186,6 +186,7 @@ constexpr KernelSpec kKernels[] = {
     {"spk_ofx_input", 4, kWorkgroup},
     {"spk_ofx_present", 4, kWorkgroup},
     {"spk_iir_df_lines", 7, 32},
+    {"spk_fir_tile", 6, kWorkgroup},
 #endif
     {"spk_matmul3", 4, kWorkgroup},
     {"spk_stride_sample", 3, kWorkgroup},
@@ -442,6 +443,8 @@ public:
         }
         const char* prefetch = std::getenv("SPEKTRALAB_OFX_IIR_PREFETCH");
         prefetch_iir_ = interop_ && (!prefetch || std::strcmp(prefetch, "0") != 0);
+        const char* tiled = std::getenv("SPEKTRALAB_OFX_TILED_FIR");
+        tiled_fir_ = interop_ && (!tiled || std::strcmp(tiled, "0") != 0);
 #endif
         if (result != VK_SUCCESS) { error = vk_error("vkCreateDevice", result); return false; }
         vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
@@ -1756,6 +1759,7 @@ private:
 #ifdef SPK_OFX_CUDA
     bool interop_ = false;
     bool prefetch_iir_ = false;
+    bool tiled_fir_ = false;
     CudaExchange exchange_;
     Buffer shared_;
     BufferRef codes_;
@@ -1766,6 +1770,7 @@ private:
         destroy_buffer(&shared_);
     }
 public:
+    bool tiled_fir() const { return tiled_fir_; }
     Buffer* acquire(const ofx::DeviceFrame& frame, std::string& error) {
         const auto bytes = size_t(frame.width) * frame.height * 16;
         if (!interop_ || bytes > storage_range_limit_) {
@@ -1819,6 +1824,9 @@ Gpu* Gpu::create_vulkan(const std::string& shader_dir, std::string& error) {
 }
 
 #ifdef SPK_OFX_CUDA
+bool ofx_tiled_fir(Gpu* gpu) {
+    return static_cast<VulkanGpu*>(gpu)->tiled_fir();
+}
 Buffer* acquire_ofx(Gpu* gpu, const ofx::DeviceFrame& frame, std::string& error) {
     return static_cast<VulkanGpu*>(gpu)->acquire(frame, error);
 }

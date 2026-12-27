@@ -557,10 +557,11 @@ OFX::ImageEffect* SpektraLabPluginFactory::createInstance(OfxImageEffectHandle h
 namespace OFX { namespace Plugin {
 void getPluginIDs(OFX::PluginFactoryArray& ids) {
 #ifdef SPEKTRALAB_OFX_TEST_ID
-    static SpektraLabPluginFactory factory("com.spektralab.test.film", 0, 25);
+    constexpr auto id = "com.spektralab.test.film";
 #else
-    static SpektraLabPluginFactory factory("com.spektralab.ofx.film", 0, 25);
+    constexpr auto id = "com.spektralab.ofx.film";
 #endif
+    static SpektraLabPluginFactory factory(id, SPK_OFX_VERSION_MAJOR, SPK_OFX_VERSION_MINOR);
     ids.push_back(&factory);
 }
 }}  // namespace OFX::Plugin
