@@ -1,4 +1,6 @@
-# SpektraLab OFX / Windows 引擎项目交接文档
+# FilmWeave OFX / Windows 引擎项目交接文档
+
+**FilmWeave 0.27**　[项目主页](https://github.com/LlEeOo-Z/FilmWeave)。在 Resolve 中搜索 FilmWeave。改名后插件 SHA-256 以 `EBBD6C79` 开头。保留 `com.spektralab.ofx.film`、`SpektraLab.ofx.bundle` 和原环境变量。下文的历史散列对应改名前的构建。
 
 > 更新于 2026-12-28。工作区为 [0.27 本机候选](OFX-027-PERFORMANCE.zh-CN.md)，见 §35。独立回归时系统安装的是 12 月 25 日的 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，见 §33。12 月 26 日的 0.25 优化基线见 §34。
 > [0.24 本机回归、散列及复跑方法](OFX-024-PERFORMANCE.zh-CN.md) · [下一步](../ofx/PLAN.md#下一步验收)
@@ -1099,9 +1101,9 @@ RTX 5070 Laptop、3840×2160、锁定曝光 0 EV、光晕开启。进程限额 8
 
 ## 35. 0.27 本机候选（2026-12-27）
 
-**12 月 28 日补充**　当前 0.27 干净构建位于 `ofx/build/opt-1227/clean/plugin/bundle/`，插件 SHA-256 以 `8ABA8EDD` 开头。新包增加 `spk_spectral_tile.spv`，不能混用下文的首版。光谱计算、印相表上传与预览存储的[独立对照](OFX-027-PERFORMANCE.zh-CN.md#第二轮独立对照)已完成。Resolve 播放、导出和旧工程验收仍待实测。
+**12 月 28 日补充**　改名前的 0.27 干净构建位于 `ofx/build/opt-1227/clean/plugin/bundle/`，插件 SHA-256 以 `8ABA8EDD` 开头。新包增加 `spk_spectral_tile.spv`，不能混用下文的首版。光谱计算、印相表上传与预览存储的[独立对照](OFX-027-PERFORMANCE.zh-CN.md#第二轮独立对照)已完成。Resolve 播放、导出和旧工程验收仍待实测。
 
-基线提交 `797b4e6` 之后，`5e9a6c7` 为 Windows CUDA 源文件补上编译条件，修复了 Metal 构建误编该文件导致的头文件缺失。[跨后端对照](https://github.com/LlEeOo-Z/Spektra-DavinciOFX-Win/actions/runs/51938681475)已通过，未改像素容差。该结果只覆盖已推送的 0.25。
+基线提交 `797b4e6` 之后，`5e9a6c7` 为 Windows CUDA 源文件补上编译条件，修复了 Metal 构建误编该文件导致的头文件缺失。[跨后端对照](https://github.com/LlEeOo-Z/FilmWeave/actions/runs/51938681475)已通过，未改像素容差。该结果只覆盖已推送的 0.25。
 
 0.27 在支持互操作的 NVIDIA 设备上使用分块 FIR，保留纵向再横向的运算顺序，首次累加省去零平面。原尺寸直传合并传统 16 位量化和写回。多个分量仍各自调度。调试时分别用 `SPEKTRALAB_OFX_TILED_FIR=0` 和 `SPEKTRALAB_OFX_FUSED_OUTPUT=0` 恢复旧路径。使用整包，勿混用其他构建的着色器。
 

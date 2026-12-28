@@ -1,8 +1,10 @@
-# SpektraLab OFX 插件开发总计划
+# FilmWeave OFX 插件开发总计划
+
+**FilmWeave 0.27**　[项目主页](https://github.com/LlEeOo-Z/FilmWeave)。在 Resolve 中搜索 FilmWeave。改名后插件 SHA-256 以 `EBBD6C79` 开头。保留 `com.spektralab.ofx.film`、`SpektraLab.ofx.bundle` 和原环境变量。下文的历史散列对应改名前的构建。
 
 ## 2026-12-28 Windows OFX 0.27 候选
 
-**本次更新**　相对于首版 0.27（`074acc2`），加入 81 波长系数共享、印相表按需上传和最多四块额外预览缓冲区。新版插件散列以 `8ABA8EDD` 开头，须配套安装新版着色器。见[同版本对照](../docs/OFX-027-PERFORMANCE.zh-CN.md#第二轮独立对照)。下一步用工程副本核验首次预览和持续播放。
+**本次更新**　相对于首版 0.27（`074acc2`），加入 81 波长系数共享、印相表按需上传和最多四块额外预览缓冲区。改名前的优化版插件散列以 `8ABA8EDD` 开头，须配套安装新版着色器。见[同版本对照](../docs/OFX-027-PERFORMANCE.zh-CN.md#第二轮独立对照)。下一步用工程副本核验首次预览和持续播放。
 
 **本机工作区**　标准 ID `com.spektralab.ofx.film` 0.27 已完成独立构建和[逐位回归](../docs/OFX-027-PERFORMANCE.zh-CN.md)。小半径模糊改用分块，首次加权时省去清零。原尺寸直传合并传统 16 位输出。暂不合并多个滤波分量，避免恢复全分辨率的耗时波动。尚未在 Resolve 内验证 0.27。
 

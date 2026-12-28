@@ -14,7 +14,7 @@ OFX = ROOT / "ofx"
 BUNDLE = "SpektraLab.ofx.bundle"
 BINARY = "Contents/Win64/SpektraLab.ofx"
 VERSION = "0.27"
-NAME = f"SpektraLab-OFX-{VERSION}-Windows-x64"
+NAME = f"FilmWeave-OFX-{VERSION}-Windows-x64"
 LICENSES = {
     "Credits-and-Project-README.md": "README.md",
     "Project-LICENSE.txt": "LICENSE.txt",

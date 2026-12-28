@@ -1,12 +1,14 @@
-# Spektra-DavinciOFX-Win
+# FilmWeave
 
 **English** · [简体中文](README.zh-CN.md)
 
-This repository develops the **SpektraLab OpenFX plug-in for DaVinci Resolve
+This repository develops the **FilmWeave OpenFX plug-in for DaVinci Resolve
 on Windows**. Start with the [OFX build and installation guide](ofx/README.md)
 or the [Chinese introduction](docs/OFX-INTRO.zh-CN.md). Development is on
 `main`. The shared C++ engine and the other frontends from the source snapshot
 are also here. Their supported operations and validation differ by backend.
+
+FilmWeave is an independent Windows OFX project based on SpektraLab. The original plug-in ID and bundle path are retained for existing projects.
 
 ## Upstream macOS desktop app
 

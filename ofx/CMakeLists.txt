@@ -8,7 +8,7 @@ if(NOT WIN32 OR NOT MSVC)
     message(FATAL_ERROR "W1 currently requires 64-bit Windows and MSVC")
 endif()
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "SpektraLab OFX must be built for x64")
+    message(FATAL_ERROR "FilmWeave OFX must be built for x64")
 endif()
 
 set(SPEKTRALAB_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")

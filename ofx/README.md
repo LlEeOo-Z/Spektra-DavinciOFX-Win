@@ -1,6 +1,6 @@
-# Spektra-DavinciOFX-Win
+# FilmWeave
 
-This OpenFX plug-in runs the SpektraLab film and print model in the Windows
+FilmWeave runs the SpektraLab film and print model in the Windows
 edition of DaVinci Resolve. The source, build scripts and baked material data
 are on `main`. [中文插件介绍](../docs/OFX-INTRO.zh-CN.md)
 
@@ -41,7 +41,7 @@ Grading skips CAM16 compression. Both options force float32.
 [Resolve checks for 0.25](../docs/OFX-025-GRADING.zh-CN.md) ·
 [0.27 standalone comparisons](../docs/OFX-027-PERFORMANCE.zh-CN.md)
 
-Add **SpektraLab Film** in Resolve. With the default mode, convert the input
+Add **FilmWeave** in Resolve. With the default mode, convert the input
 from its actual gamut and transfer function to Rec.2020 Linear before the
 plug-in. In a colour-managed project, convert the output from Rec.2020 Linear
 back to the node working space before the project output transform. For a

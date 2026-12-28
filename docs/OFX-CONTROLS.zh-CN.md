@@ -44,7 +44,7 @@
 
 ## 色彩空间接线
 
-只有实际节点信号为 DaVinci Wide Gamut / DaVinci Intermediate 时，才可选同名输入／输出空间直接接入。手动 YRGB 可用素材 CST → DWG/Intermediate → SpektraLab → 调色 → 输出 CST。由 RCM 管理输出时避免重复变换。Fusion 可能使用线性光，不能只看时间线名称。
+只有实际节点信号为 DaVinci Wide Gamut / DaVinci Intermediate 时，才可选同名输入／输出空间直接接入。手动 YRGB 可用素材 CST → DWG/Intermediate → FilmWeave → 调色 → 输出 CST。由 RCM 管理输出时避免重复变换。Fusion 可能使用线性光，不能只看时间线名称。
 
 「调色优先」跳过扫描末端的 CAM16 色域和亮度压缩。选择它或 DWG 都强制输出 32 位浮点。胶片和相纸曲线仍生效，已经饱和的细节无法还原。默认仍为 Rec.2020 Linear 和跟随工作空间。
 
@@ -53,7 +53,7 @@
 ```text
 素材真实原色 / gamma
 → CST：真实输入 → Rec.2020 / Linear
-→ SpektraLab：Rec.2020 (Linear)
+→ FilmWeave：Rec.2020 (Linear)
 → CST：Rec.2020 / Linear → 时间线或交付空间
 ```
 
@@ -69,7 +69,7 @@
 ```text
 ACES 输入变换 → ACEScct / AP1
 → CST：实际 ACES 节点空间 → Rec.2020 / Linear
-→ SpektraLab
+→ FilmWeave
 → CST：Rec.2020 / Linear → 实际 ACES 节点空间
 → ACES 输出变换
 ```

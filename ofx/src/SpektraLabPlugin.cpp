@@ -1,4 +1,4 @@
-// SpektraLab OFX W2: five stock/shoot/print controls and per-effect negative
+// FilmWeave OFX W2: five stock/shoot/print controls and per-effect negative
 // caching through the in-process Vulkan engine. Grain is deliberately absent.
 #include "effect_frame_cache.hpp"
 #include "ofx_timing.hpp"
@@ -51,18 +51,18 @@ std::wstring module_resources() {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                             reinterpret_cast<LPCWSTR>(&module_resources), &module)) {
-        throw std::runtime_error("cannot locate the SpektraLab OFX module");
+        throw std::runtime_error("cannot locate the FilmWeave OFX module");
     }
     std::wstring path(32768, L'\0');
     const DWORD length = GetModuleFileNameW(module, &path[0], DWORD(path.size()));
     if (length == 0 || length >= path.size()) {
-        throw std::runtime_error("cannot read the SpektraLab OFX module path");
+        throw std::runtime_error("cannot read the FilmWeave OFX module path");
     }
     path.resize(length);
     // .../SpektraLab.ofx.bundle/Contents/Win64/SpektraLab.ofx
     const size_t win64_separator = path.find_last_of(L"\\/");
     if (win64_separator == std::wstring::npos || win64_separator == 0) {
-        throw std::runtime_error("unexpected SpektraLab OFX module path");
+        throw std::runtime_error("unexpected FilmWeave OFX module path");
     }
     const size_t contents_separator = path.find_last_of(L"\\/", win64_separator - 1);
     if (contents_separator == std::wstring::npos) {
@@ -96,7 +96,7 @@ const std::string& resource_directory() {
 
 std::string stock_value(const spektralab::ofx::StockOption* options, size_t count, int index) {
     if (index < 0 || size_t(index) >= count) {
-        throw std::runtime_error("SpektraLab stock choice is out of range");
+        throw std::runtime_error("FilmWeave stock choice is out of range");
     }
     return options[index].value;
 }
@@ -379,9 +379,9 @@ mDeclarePluginFactory(SpektraLabPluginFactory, {}, { spektralab::ofx::shutdown_e
 
 void SpektraLabPluginFactory::describe(OFX::ImageEffectDescriptor& desc) {
 #ifdef SPEKTRALAB_OFX_TEST_ID
-    const char* label = "SpektraLab Film Test";
+    const char* label = "FilmWeave Test";
 #else
-    const char* label = chinese_ui() ? u8"SpektraLab 胶片" : "SpektraLab Film";
+    const char* label = "FilmWeave";
 #endif
 #ifdef SPK_OFX_CUDA
     const char* cuda = std::getenv("SPEKTRALAB_OFX_CUDA");
@@ -391,7 +391,7 @@ void SpektraLabPluginFactory::describe(OFX::ImageEffectDescriptor& desc) {
     }
 #endif
     desc.setLabels(label, label, label);
-    desc.setPluginGrouping("SpektraLab");
+    desc.setPluginGrouping("FilmWeave");
     desc.addSupportedContext(OFX::eContextFilter);
     desc.addSupportedBitDepth(OFX::eBitDepthFloat);
     desc.setSingleInstance(true);

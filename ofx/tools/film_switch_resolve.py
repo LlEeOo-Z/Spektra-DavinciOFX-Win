@@ -59,7 +59,7 @@ def queue(resolve, project, timeline, width, height, output, name, working_space
 
 def capture(resolve, source, output, working_space, scan_gamut=None):
     manager = resolve.GetProjectManager()
-    name = f"SpektraLab Film Switch {datetime.now():%Y%m%d-%H%M%S-%f}"
+    name = f"FilmWeave Film Switch {datetime.now():%Y%m%d-%H%M%S-%f}"
     output.mkdir(parents=True, exist_ok=False)
     project = manager.CreateProject(name)
     if not project or not project.SetSetting("colorScienceMode", "davinciYRGB") or not resolve.OpenPage("edit"):
@@ -83,7 +83,7 @@ def capture(resolve, source, output, working_space, scan_gamut=None):
         raise RuntimeError("Could not make the fixture composition")
     effect = comp.AddTool(OFX_ID)
     if not effect or not effect.ConnectInput("Source", comp.FindTool("MediaIn1")):
-        raise RuntimeError("Could not connect SpektraLab Film")
+        raise RuntimeError("Could not connect FilmWeave")
 
     manifest = {"resolve_version": resolve.GetVersionString(), "project": name,
                 "input": str(source.resolve()), "color_science_mode": project.GetSetting("colorScienceMode"),

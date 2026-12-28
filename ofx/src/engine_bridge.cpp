@@ -63,7 +63,7 @@ const StockOption& print_stock_for_choice(int film_index, int print_index) {
         for (const auto& paper : kPrintStockOptions)
             if (std::strcmp(paper.value, target) == 0) return paper;
     }
-    throw std::runtime_error("SpektraLab print stock choice is out of range");
+    throw std::runtime_error("FilmWeave print stock choice is out of range");
 }
 
 namespace {

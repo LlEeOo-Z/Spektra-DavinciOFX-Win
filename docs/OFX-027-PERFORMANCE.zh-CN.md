@@ -24,7 +24,7 @@
 
 ## 首轮对照范围
 
-基线 A 是 [12 月 26 日推送的 0.25](https://github.com/LlEeOo-Z/Spektra-DavinciOFX-Win/commit/797b4e65b8dbc2eb15c6d3dc7bebd6d46ea2f2f3)，已经包含印相表复用、手动 EV 和 IIR 预取优化。系统安装的是更早的 0.25。三者必须按二进制和着色器散列区分。B 是本机 0.27 候选。
+基线 A 是 [12 月 26 日推送的 0.25](https://github.com/LlEeOo-Z/FilmWeave/commit/797b4e65b8dbc2eb15c6d3dc7bebd6d46ea2f2f3)，已经包含印相表复用、手动 EV 和 IIR 预取优化。系统安装的是更早的 0.25。三者必须按二进制和着色器散列区分。B 是本机 0.27 候选。
 
 - 直传路径使用同一块卡上的 CUDA–Vulkan 共享缓冲。探针的 `device_ms` 包含传输、引擎处理和 CUDA 流同步。照片上传、主存参考渲染、逐位校验、显示及编码不在计时内。
 - 输入为一张 3840×2160 Rec.2020 Linear 的平面 GBR float32 实拍照片。默认 Portra 400 / Portra Endura，胶片曝光 0 EV，印相曝光 1，初始滤色归零，开启光晕，跟随工作空间，传统 16 位输出。换片在 Portra 400 和 Ektar 100 之间交替，固定相纸。

@@ -150,4 +150,4 @@ try {
 # The directory is empty. Never recursively delete a staging or backup tree.
 [IO.Directory]::Delete($stage, $false)
 Write-Host "Installed and verified $target"
-Write-Host 'Open Resolve and search for SpektraLab.'
+Write-Host 'Open Resolve and search for FilmWeave.'

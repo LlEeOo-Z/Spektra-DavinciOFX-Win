@@ -1,4 +1,4 @@
-# SpektraLab Film OFX 0.27 · Windows x64 候选版
+# FilmWeave OFX 0.27 · Windows x64 候选版
 
 本次 0.27 更新增加了光谱系数共享、预览显存复用和印相表按需上传。胶片、相纸、曝光、扫描目标和色彩空间选项沿用 0.25。请整体安装，勿单独替换 `.ofx` 文件。较早的 0.27 包缺少新版需要的 `spk_spectral_tile.spv`。
 
@@ -8,7 +8,7 @@
 
 1. 完整解压 ZIP，保留同目录的清单、脚本和插件文件夹。关闭 Resolve。
 2. 右键 **Install.cmd**，选择「以管理员身份运行」。脚本校验所有文件，在插件扫描目录外暂存和备份，再整体替换。记下窗口中显示的旧版备份路径。
-3. 打开 Resolve，搜索 **SpektraLab**。先在工程副本里验证。渲染一帧后点「检查输入／CST 接线」，查看版本和最近一次成功渲染的传输方式。
+3. 打开 Resolve，搜索 **FilmWeave**。先在工程副本里验证。渲染一帧后点「检查输入／CST 接线」，查看版本和最近一次成功渲染的传输方式。
 
 在解压目录运行以下命令，可分别只检查安装包、核对已安装文件。两条命令均不安装、不重启。
 
@@ -29,7 +29,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install.ps1 -VerifyIns
 
 ## 色彩与接线
 
-只有实际节点信号为 DaVinci Wide Gamut / DaVinci Intermediate 时，才可选同名输入／输出空间直接接入。手动 YRGB 可用素材 CST → DWG/Intermediate → SpektraLab → 调色 → 输出 CST。由 RCM 管理输出时避免重复变换。Fusion 可能使用线性光，不能只看时间线名称。
+只有实际节点信号为 DaVinci Wide Gamut / DaVinci Intermediate 时，才可选同名输入／输出空间直接接入。手动 YRGB 可用素材 CST → DWG/Intermediate → FilmWeave → 调色 → 输出 CST。由 RCM 管理输出时避免重复变换。Fusion 可能使用线性光，不能只看时间线名称。
 
 「调色优先」跳过扫描末端的 CAM16 色域和亮度压缩。选择它或 DWG 都强制输出 32 位浮点。胶片和相纸曲线仍生效，已经饱和的细节无法还原。默认仍为 Rec.2020 Linear 和跟随工作空间。
 

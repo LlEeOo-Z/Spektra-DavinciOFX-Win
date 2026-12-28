@@ -1,11 +1,13 @@
-# Spektra-DavinciOFX-Win
+# FilmWeave
 
 [English](README.md) · **简体中文**
 
-本仓库维护 **Windows 版 DaVinci Resolve 的 SpektraLab OFX 插件**，更新在
+本仓库维护 **Windows 版 DaVinci Resolve 的 FilmWeave OFX 插件**，更新在
 `main`。使用者可先阅读 [OFX 插件介绍](docs/OFX-INTRO.zh-CN.md)、
 [构建与安装](ofx/README.md)和 [CST 接线说明](docs/OFX-CONTROLS.zh-CN.md)。
 源码还包含共同的 C++ 引擎和导入快照中的其他前端，各后端的功能与验收范围不同。
+
+FilmWeave 是基于 SpektraLab 的独立 Windows OFX 项目。为兼容旧工程，保留原插件 ID 和安装路径。
 
 ## 上游 macOS 桌面版
 

@@ -69,7 +69,7 @@ public:
 mDeclarePluginFactory(ProbeFactory, {}, {});
 void ProbeFactory::describe(OFX::ImageEffectDescriptor& d) {
     d.setLabels("Spektra CUDA Probe","Spektra CUDA Probe","Spektra CUDA Probe");
-    d.setPluginGrouping("SpektraLab Tests");
+    d.setPluginGrouping("FilmWeave Tests");
     d.addSupportedContext(OFX::eContextFilter);
     d.addSupportedBitDepth(OFX::eBitDepthFloat);
     d.setSupportsTiles(false);
