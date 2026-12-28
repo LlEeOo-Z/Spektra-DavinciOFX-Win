@@ -275,6 +275,30 @@ struct Case {
             throw std::runtime_error("expected a fresh full-resolution render");
     }
 
+    // Four callbacks per cycle keep the device first on each entry. Move
+    // time to invalidate both tiers, then edit the film and the print at
+    // that same time. Every callback is compared, including row padding.
+    void preview_cycles(int count) {
+        RenderSettings s;
+        run("warm", 5, s, RenderQuality::Full);
+        auto live = [&](const char* name, double t, bool cached) {
+            run(name, t, s, RenderQuality::Preview);
+            if (stats.engine_width != 960 || stats.engine_height != 540 ||
+                stats.negative_was_cached != cached || stats.result_cache_hit)
+                throw std::runtime_error(std::string("unexpected preview state: ") + name);
+        };
+        for (int i=0; i<count; ++i) {
+            const double t = i+6;
+            live("enter", t, false);
+            s.exposure_compensation_ev = (i&1) ? 0.25 : -0.25;
+            live("edit", t, false);
+            s.y_filter_shift = (i&1) ? 0.14 : -0.14;
+            live("print", t, true);
+            run("restore", t, s, RenderQuality::Full);
+            require_fresh_full();
+        }
+    }
+
     void bench(int count, bool recovery) {
         constexpr auto full = RenderQuality::Full, live = RenderQuality::Preview;
         RenderSettings s;
@@ -326,13 +350,14 @@ struct Case {
 
 int main(int argc, char** argv) {
     if (argc<2 || argc>5) {
-        std::cerr << "Usage: cuda_transfer_probe resources [--preview-scales | --stress-upload count | 4k.gbrpf32 [benchmark-pairs | --recovery count | --settle count | --capture file | --compare file]]\n";
+        std::cerr << "Usage: cuda_transfer_probe resources [--preview-scales | --stress-upload count | 4k.gbrpf32 [benchmark-pairs | --recovery count | --settle count | --preview-cycles count | --capture file | --compare file]]\n";
         return 2;
     }
     try {
         const bool settle = argc == 5 && std::string(argv[3]) == "--settle";
         const bool recovery = argc == 5 && std::string(argv[3]) == "--recovery";
-        const bool timed = argc == 4 || settle || recovery;
+        const bool cycles = argc == 5 && std::string(argv[3]) == "--preview-cycles";
+        const bool timed = argc == 4 || settle || recovery || cycles;
         if (argc == 5 && !timed) {
             if (std::string(argv[3]) == "--compare") {
                 baseline.open(argv[4], std::ios::binary);
@@ -372,6 +397,7 @@ int main(int argc, char** argv) {
                 const int n = std::stoi(argv[argc-1]);
                 if (n < 1 || n > 10000) throw std::runtime_error("invalid benchmark count");
                 if (settle) photo.settle(n);
+                else if (cycles) photo.preview_cycles(n);
                 else photo.bench(n, recovery);
             }
             else photo.exercise();

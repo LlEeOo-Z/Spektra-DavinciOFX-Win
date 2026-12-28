@@ -2,6 +2,9 @@
 #include "timer.hpp"
 #include "halation_psf.hpp"
 #include "headroom_diagnostic.hpp"
+#ifdef SPK_OFX_CUDA
+#include "gpu/ofx_exchange.hpp"
+#endif
 #ifndef __APPLE__
 #include "windows_unported.hpp"
 #endif
@@ -533,7 +536,12 @@ bool Pipeline::spectral(const Image& cmy, const gpu::BufferRef& chd, const gpu::
     gpu::BufferRef ep_buf = gpu_->upload(ep, sizeof ep, error);
     if (!ep_buf) return false;
     const uint32_t meta[3] = {uint32_t(cmy.pixels()), uint32_t(n_lambda), log_out ? 0u : 1u};
-    return gpu_->dispatch("spk_spectral_epilogue",
+    const char* kernel = "spk_spectral_epilogue";
+#ifdef SPK_OFX_CUDA
+    // The shared arrays in spk_spectral_tile hold exactly 81 samples.
+    if (n_lambda == 81 && gpu::ofx_tiled_spectral(gpu_)) kernel = "spk_spectral_tile";
+#endif
+    return gpu_->dispatch(kernel,
                           {gpu::Arg::buf(cmy.buf), gpu::Arg::buf(chd), gpu::Arg::buf(base),
                            gpu::Arg::buf(ixs), gpu::Arg::buf(ep_buf),
                            gpu::Arg::inline_bytes(meta, 3), gpu::Arg::buf(out.buf)},
@@ -1642,6 +1650,35 @@ bool Pipeline::refresh_print_constants(std::string& error) {
     // reference calculations have succeeded.
     if (print_constants_ready_) return true;
 #endif
+#ifdef SPK_OFX_CUDA
+    // A live edit can change the print gains and reference probes without
+    // changing any spectral table. Recompute the full response and compare
+    // each table before narrowing it. This also distinguishes signed zero.
+    PrintConstants next;
+    if (!print_constants(*colour_, *blob_, params_, tc_lut_host_, baked_.tc_lut_side,
+                         next, error)) return false;
+
+    const SpectralConstants& sc = next.spectral;
+    const SpectralConstants& old = print_constants_.spectral;
+    auto table = [&](const Vec& values, const Vec& previous, const gpu::BufferRef& buffer) {
+        if (buffer && !values.empty() && values.size() == previous.size() &&
+            std::memcmp(values.data(), previous.data(), values.size() * sizeof(values[0])) == 0)
+            return buffer;
+        return gpu_->upload_persistent_f32(values.data(), values.size(), error);
+    };
+    auto chd = table(sc.channel_density, old.channel_density, print_chd_);
+    if (!chd) return false;
+    auto base = table(sc.base_density, old.base_density, print_base_);
+    if (!base) return false;
+    auto ixs = table(sc.illum_x_sens, old.illum_x_sens, print_ixs_);
+    if (!ixs) return false;
+    // Keep the host values paired with the device buffers even if a later
+    // upload fails and the caller retries with different settings.
+    print_constants_ = std::move(next);
+    print_chd_ = std::move(chd);
+    print_base_ = std::move(base);
+    print_ixs_ = std::move(ixs);
+#else
     if (!print_constants(*colour_, *blob_, params_, tc_lut_host_, baked_.tc_lut_side,
                          print_constants_, error)) return false;
 
@@ -1650,6 +1687,7 @@ bool Pipeline::refresh_print_constants(std::string& error) {
     print_base_ = gpu_->upload_persistent_f32(sc.base_density.data(), sc.base_density.size(), error);
     print_ixs_ = gpu_->upload_persistent_f32(sc.illum_x_sens.data(), sc.illum_x_sens.size(), error);
     if (!print_chd_ || !print_base_ || !print_ixs_) return false;
+#endif
 
     for (int c = 0; c < 3; ++c) {
         print_gain_[c] = print_constants_.gain[c];

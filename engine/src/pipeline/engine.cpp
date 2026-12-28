@@ -1198,7 +1198,11 @@ bool tier_image(spk_session* session, const Tier& tier, Image& out, std::string&
         if (!gpu->finish_node(error)) return false;
         Image kept;
         kept.h = scaled.h; kept.w = scaled.w; kept.c = 3;
+#ifdef SPK_OFX_CUDA
+        kept.buf = gpu::ofx_cached_plane(gpu, scaled.bytes(), error);
+#else
         kept.buf = gpu->alloc_persistent(scaled.bytes(), error);
+#endif
         if (!kept.buf || !gpu->copy(kept.buf.get(), 0, scaled.buf.get(), 0,
                                     scaled.bytes(), error)) return false;
         state.image = kept;
@@ -1334,7 +1338,11 @@ bool negative_for(spk_session* session, const Tier& tier, Progress* progress, Im
         Image kept;
         kept.h = negative.h; kept.w = negative.w; kept.c = 3;
         const auto alloc_started = std::chrono::steady_clock::now();
+#ifdef SPK_OFX_CUDA
+        kept.buf = gpu::ofx_cached_plane(gpu, negative.bytes(), error);
+#else
         kept.buf = gpu->alloc_file_backed(negative.bytes(), error);
+#endif
         mark_negative_stage("bridge.negative_alloc", alloc_started);
         const auto copy_started = std::chrono::steady_clock::now();
         if (!kept.buf || !gpu->copy(kept.buf.get(), 0, negative.buf.get(), 0,

@@ -1,6 +1,6 @@
 # SpektraLab OFX / Windows 引擎项目交接文档
 
-> 更新于 2026-12-27。工作区为 [0.27 本机候选](OFX-027-PERFORMANCE.zh-CN.md)，见 §35。独立回归时系统安装的是 12 月 25 日的 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，见 §33。12 月 26 日的 0.25 优化基线见 §34。
+> 更新于 2026-12-28。工作区为 [0.27 本机候选](OFX-027-PERFORMANCE.zh-CN.md)，见 §35。独立回归时系统安装的是 12 月 25 日的 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，见 §33。12 月 26 日的 0.25 优化基线见 §34。
 > [0.24 本机回归、散列及复跑方法](OFX-024-PERFORMANCE.zh-CN.md) · [下一步](../ofx/PLAN.md#下一步验收)
 > 交接范围：`engine/` Windows Vulkan 引擎、`ofx/` DaVinci Resolve OFX 插件、相关测试、部署与性能路线  
 > 0.24、0.25 的 Resolve 实测均采用隔离 ID。标准 ID 安装后的旧工程复测待完成。印相与扫描复测见 §26、§31，显存与 4K 独立对照见 §27–30。
@@ -1098,6 +1098,8 @@ RTX 5070 Laptop、3840×2160、锁定曝光 0 EV、光晕开启。进程限额 8
 候选插件 SHA-256 以 `046E018A` 开头，独立构建保存在 `ofx/build/opt-1226/plugin/bundle/`。核验时连同 `spk_iir_df_lines.spv` 和 `spk_ofx_present.spv` 一起检查。使用 `--recovery 22` 跟踪连续调参后恢复全分辨率的 21 帧。详见[独立回归及复跑条件](OFX-025-GRADING.zh-CN.md#2026-12-26-独立调参回归)和[失效规则](../API-SPEC-callable-render-service.md#234-windows-edit-invalidation)。本轮未在 Resolve 中播放或导出。
 
 ## 35. 0.27 本机候选（2026-12-27）
+
+**12 月 28 日补充**　当前 0.27 干净构建位于 `ofx/build/opt-1227/clean/plugin/bundle/`，插件 SHA-256 以 `8ABA8EDD` 开头。新包增加 `spk_spectral_tile.spv`，不能混用下文的首版。光谱计算、印相表上传与预览存储的[独立对照](OFX-027-PERFORMANCE.zh-CN.md#第二轮独立对照)已完成。Resolve 播放、导出和旧工程验收仍待实测。
 
 基线提交 `797b4e6` 之后，`5e9a6c7` 为 Windows CUDA 源文件补上编译条件，修复了 Metal 构建误编该文件导致的头文件缺失。[跨后端对照](https://github.com/LlEeOo-Z/Spektra-DavinciOFX-Win/actions/runs/51938681475)已通过，未改像素容差。该结果只覆盖已推送的 0.25。
 

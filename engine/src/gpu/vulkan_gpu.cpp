@@ -54,6 +54,7 @@ struct Buffer {
     int refs = 1;
     bool persistent = false;
     bool cached_plane = false;
+    bool preview_plane = false; // Created for a small retained plane, even when idle.
     bool queued = false; // Physical storage must survive recorded commands.
 };
 
@@ -187,6 +188,7 @@ constexpr KernelSpec kKernels[] = {
     {"spk_ofx_present", 4, kWorkgroup},
     {"spk_iir_df_lines", 7, 32},
     {"spk_fir_tile", 6, kWorkgroup},
+    {"spk_spectral_tile", 7, kWorkgroup},
 #endif
     {"spk_matmul3", 4, kWorkgroup},
     {"spk_stride_sample", 3, kWorkgroup},
@@ -445,6 +447,10 @@ public:
         prefetch_iir_ = interop_ && (!prefetch || std::strcmp(prefetch, "0") != 0);
         const char* tiled = std::getenv("SPEKTRALAB_OFX_TILED_FIR");
         tiled_fir_ = interop_ && (!tiled || std::strcmp(tiled, "0") != 0);
+        const char* spectral = std::getenv("SPEKTRALAB_OFX_TILED_SPECTRAL");
+        tiled_spectral_ = interop_ && (!spectral || std::strcmp(spectral, "0") != 0);
+        const char* pool = std::getenv("SPEKTRALAB_OFX_PREVIEW_POOL");
+        preview_pool_ = interop_ && (!pool || std::strcmp(pool, "0") != 0);
 #endif
         if (result != VK_SUCCESS) { error = vk_error("vkCreateDevice", result); return false; }
         vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
@@ -1419,7 +1425,28 @@ private:
         return true;
     }
 
-    BufferRef allocate(size_t bytes, bool persistent, std::string& error) {
+    // Under buffers_mutex_. Keep at most two extra source/negative pairs
+    // across all sessions, evicting only idle storage of a previous size.
+    // If all slots are in use, the ordinary persistent allocation is freed
+    // when its last reference and queued commands have both finished.
+    bool reserve_preview_slot() {
+        size_t slots = 0;
+        auto idle = buffers_.end();
+        for (auto it = buffers_.begin(); it != buffers_.end(); ++it) {
+            const Buffer* b = *it;
+            if (!b->preview_plane) continue;
+            ++slots;
+            if (!b->refs && !b->queued && idle == buffers_.end()) idle = it;
+        }
+        if (slots < 4) return true;
+        if (idle == buffers_.end()) return false;
+        destroy_buffer(*idle);
+        delete *idle;
+        buffers_.erase(idle);
+        return true;
+    }
+
+    BufferRef allocate(size_t bytes, bool persistent, std::string& error, bool preview = false) {
         if (bytes == 0 || bytes > std::numeric_limits<VkDeviceSize>::max()) {
             error = "invalid Vulkan buffer size";
             return {};
@@ -1429,9 +1456,11 @@ private:
             Buffer* best = nullptr;
             for (Buffer* b : buffers_)
                 if (!b->persistent && b->refs == 0 && b->bytes >= bytes &&
+                    (!preview || b->bytes == bytes) &&
                     (!best || b->bytes < best->bytes)) best = b;
             if (best) {
                 best->refs = 1;
+                best->cached_plane = preview;
                 ++audit_.reuses;
                 audit_.reuse_bytes_requested += bytes;
                 audit_.reuse_bytes_taken += best->bytes;
@@ -1443,7 +1472,10 @@ private:
                 return BufferRef(this, best);
             }
         }
+        if (preview && !reserve_preview_slot()) persistent = true;
         auto b = std::make_unique<Buffer>();
+        b->preview_plane = preview && !persistent;
+        b->cached_plane = preview;
         b->bytes = bytes;
         b->persistent = persistent;
         if (!create_buffer(*b, error)) return {};
@@ -1760,6 +1792,8 @@ private:
     bool interop_ = false;
     bool prefetch_iir_ = false;
     bool tiled_fir_ = false;
+    bool tiled_spectral_ = false;
+    bool preview_pool_ = false;
     CudaExchange exchange_;
     Buffer shared_;
     BufferRef codes_;
@@ -1771,6 +1805,13 @@ private:
     }
 public:
     bool tiled_fir() const { return tiled_fir_; }
+    bool tiled_spectral() const { return tiled_spectral_; }
+    BufferRef cached_plane(size_t bytes, std::string& error) {
+        // The OFX live tier fits within a 960 x 960 float RGB image.
+        if (!preview_pool_ || bytes > 960u * 960u * 3u * sizeof(float))
+            return alloc_persistent(bytes, error);
+        return allocate(bytes, false, error, true);
+    }
     Buffer* acquire(const ofx::DeviceFrame& frame, std::string& error) {
         const auto bytes = size_t(frame.width) * frame.height * 16;
         if (!interop_ || bytes > storage_range_limit_) {
@@ -1826,6 +1867,12 @@ Gpu* Gpu::create_vulkan(const std::string& shader_dir, std::string& error) {
 #ifdef SPK_OFX_CUDA
 bool ofx_tiled_fir(Gpu* gpu) {
     return static_cast<VulkanGpu*>(gpu)->tiled_fir();
+}
+bool ofx_tiled_spectral(Gpu* gpu) {
+    return static_cast<VulkanGpu*>(gpu)->tiled_spectral();
+}
+BufferRef ofx_cached_plane(Gpu* gpu, size_t bytes, std::string& error) {
+    return static_cast<VulkanGpu*>(gpu)->cached_plane(bytes, error);
 }
 Buffer* acquire_ofx(Gpu* gpu, const ofx::DeviceFrame& frame, std::string& error) {
     return static_cast<VulkanGpu*>(gpu)->acquire(frame, error);

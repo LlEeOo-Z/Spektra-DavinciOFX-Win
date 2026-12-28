@@ -78,7 +78,8 @@ $required = @($binary, "$resources/spektrafilm_constants.bin", "$resources/profi
               "$resources/vulkan/spk_cctf_decode.spv", "$resources/vulkan/spk_cctf_encode_matrix.spv")
 if (($packaged -and $manifest.cuda) -or $expected.ContainsKey("$resources/vulkan/spk_ofx_present.spv")) {
     $required += @("$resources/vulkan/spk_ofx_input.spv", "$resources/vulkan/spk_ofx_present.spv",
-                   "$resources/vulkan/spk_iir_df_lines.spv", "$resources/vulkan/spk_fir_tile.spv")
+                   "$resources/vulkan/spk_iir_df_lines.spv", "$resources/vulkan/spk_fir_tile.spv",
+                   "$resources/vulkan/spk_spectral_epilogue.spv", "$resources/vulkan/spk_spectral_tile.spv")
 }
 foreach ($key in $required) {
     if (!$expected.ContainsKey($key)) { throw "Incomplete bundle: $key" }

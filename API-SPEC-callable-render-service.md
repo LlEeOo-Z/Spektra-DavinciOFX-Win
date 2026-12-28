@@ -1316,6 +1316,13 @@ per-channel taps, vertical-then-horizontal order, reflected image boundaries
 and float32 mixture order. Neither optimization changes the frame layout,
 the transfer labels, current-frame alpha or the public ABI.
 
+The subsequent 0.27 build can stage the 81 spectral samples in workgroup
+memory on compatible NVIDIA devices. Each pixel still accumulates in the
+original wavelength order. Print edits recompute the reference exposures
+and gains. Each device table can be reused only if its source bytes match.
+The preview pool recycles storage alone. It never authorizes a cache hit
+for an image or negative and leaves the invalidation rules in §23.4 intact.
+
 Set `SPEKTRALAB_OFX_CUDA=staged` before launching Resolve to force staging on
 CUDA frames. Value `0` also declines CUDA at description time. A host with
 cached capabilities can still send CUDA frames, which then use staging.

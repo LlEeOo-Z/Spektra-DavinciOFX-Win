@@ -79,6 +79,11 @@ passes for small blurs. `SPEKTRALAB_OFX_FUSED_OUTPUT=0` restores the packed
 16-bit intermediate on native-size CUDA output. Change one variable per
 diagnostic run and restart the host. Use the matching shaders for each build.
 
+The updated 0.27 bundle also requires `spk_spectral_tile.spv`. On supported
+NVIDIA hardware, `SPEKTRALAB_OFX_TILED_SPECTRAL=0` selects the original
+spectral kernel. `SPEKTRALAB_OFX_PREVIEW_POOL=0` disables recycling of
+small retained planes. Neither switch disables print table reuse.
+
 For the direct filter and quantization tests configure the CUDA-enabled
 engine with `-DBUILD_TESTING=ON` in a separate directory. Build only
 `spk_ofx_filters` and run `ctest --test-dir $engine -C Release -R '^spk_ofx_filters$' --output-on-failure`.
@@ -103,6 +108,8 @@ $env:SPEKTRALAB_OFX_CUDA = '1'
 if ($LASTEXITCODE) { throw 'preview scale validation failed' }
 & $probe $resources $photo --settle 14
 if ($LASTEXITCODE) { throw 'full-quality restore failed' }
+& $probe $resources $photo --preview-cycles 10
+if ($LASTEXITCODE) { throw 'preview transition or pixel check failed' }
 & $probe $resources --stress-upload 2000
 if ($LASTEXITCODE) { throw 'stream ordering failed' }
 $env:SPEKTRALAB_OFX_IIR_PREFETCH = '0'

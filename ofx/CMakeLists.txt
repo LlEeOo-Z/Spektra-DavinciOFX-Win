@@ -78,6 +78,8 @@ if(SPEKTRALAB_CUDA_ROOT)
     if(NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_ofx_present.spv"
        OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_ofx_input.spv"
        OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_fir_tile.spv"
+       OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_spectral_epilogue.spv"
+       OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_spectral_tile.spv"
        OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_iir_df_lines.spv")
         message(FATAL_ERROR "Build the engine with SPEKTRALAB_CUDA_ROOT first")
     endif()

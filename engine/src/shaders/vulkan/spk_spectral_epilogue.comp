@@ -11,6 +11,18 @@ layout(set = 0, binding = 4, std430) readonly buffer Epilogue { float value[]; }
 layout(set = 0, binding = 5, std430) readonly buffer Meta { uint value[]; } meta;
 layout(set = 0, binding = 6, std430) writeonly buffer Output { float value[]; } output_data;
 
+#ifdef SPK_SPECTRAL_TILE
+// The OFX variant processes the 81-sample tables only. A workgroup
+// shares 2268 bytes of coefficients, never pixel values or partial sums.
+shared float density_table[243];
+shared float base_table[81];
+shared float integral_table[243];
+#else
+#define density_table characteristic.value
+#define base_table base_data.value
+#define integral_table integral_data.value
+#endif
+
 // vulkan_gpu.cpp folds a dispatch past maxComputeWorkGroupCount[0] (65535 on
 // lavapipe and Intel) into rows of workgroups; this is the 1D index it means.
 uint spk_global_index() {
@@ -19,20 +31,31 @@ uint spk_global_index() {
 
 void main() {
     uint pixel = spk_global_index();
+#ifdef SPK_SPECTRAL_TILE
+    // Even the last, partial workgroup needs every coefficient. Do not
+    // exit out-of-frame lanes until they have contributed to the tables.
+    uint lane = gl_LocalInvocationIndex;
+    if (lane < 243u) {
+        density_table[lane] = characteristic.value[lane];
+        integral_table[lane] = integral_data.value[lane];
+    }
+    if (lane < 81u) base_table[lane] = base_data.value[lane];
+    barrier();
+#endif
     if (pixel >= meta.value[0]) return;
     float c0 = input_data.value[3u * pixel];
     float c1 = input_data.value[3u * pixel + 1u];
     float c2 = input_data.value[3u * pixel + 2u];
     vec3 accumulated = vec3(0.0);
     for (uint wavelength = 0u; wavelength < meta.value[1]; ++wavelength) {
-        float density = c0 * characteristic.value[3u * wavelength]
-                      + c1 * characteristic.value[3u * wavelength + 1u]
-                      + c2 * characteristic.value[3u * wavelength + 2u]
-                      + base_data.value[wavelength];
+        float density = c0 * density_table[3u * wavelength]
+                      + c1 * density_table[3u * wavelength + 1u]
+                      + c2 * density_table[3u * wavelength + 2u]
+                      + base_table[wavelength];
         float transmission = exp2(-density * 3.321928094887362);
-        accumulated.x += transmission * integral_data.value[3u * wavelength];
-        accumulated.y += transmission * integral_data.value[3u * wavelength + 1u];
-        accumulated.z += transmission * integral_data.value[3u * wavelength + 2u];
+        accumulated.x += transmission * integral_table[3u * wavelength];
+        accumulated.y += transmission * integral_table[3u * wavelength + 1u];
+        accumulated.z += transmission * integral_table[3u * wavelength + 2u];
     }
     for (uint channel = 0u; channel < 3u; ++channel) {
         float value = max(accumulated[channel] * epilogue.value[channel]

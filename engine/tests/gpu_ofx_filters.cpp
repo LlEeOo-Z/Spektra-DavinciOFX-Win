@@ -1,5 +1,5 @@
-// Direct GPU comparisons for the Windows OFX paths. Test both kernels against
-// the original separate passes on the same device, including rounding and guards.
+// Direct GPU comparisons for the Windows OFX paths. Test optimized kernels
+// against the originals on the same device, including rounding and guards.
 #include "gpu/ofx_exchange.hpp"
 #include "pipeline/blur.hpp"
 
@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -19,6 +20,102 @@ using spk::gpu::Gpu;
 
 void require(bool ok, const std::string& why) {
     if (!ok) throw std::runtime_error(why);
+}
+
+void check_preview_pool(Gpu* gpu) {
+    gpu->trim_pool(0);
+    const auto before = gpu->pool_stats();
+    std::string error;
+    auto plane = [&](size_t bytes) {
+        auto image = spk::gpu::ofx_cached_plane(gpu, bytes, error);
+        require(image && gpu->size_bytes(image.get()) == bytes, "expected exact preview storage");
+        return image;
+    };
+    // A large scratch allocation must remain available to the next full frame.
+    auto scratch = gpu->alloc(65536, error);
+    require(bool(scratch), error);
+    scratch.reset();
+    auto first = plane(4096);
+    require(gpu->pool_stats().free_bytes == 65536, "pinned oversized scratch");
+    first.reset();
+    const char* pool = std::getenv("SPEKTRALAB_OFX_PREVIEW_POOL");
+    if (pool && !std::strcmp(pool, "0")) {
+        require(gpu->pool_stats().free_bytes == 65536, "disabled pool kept preview storage");
+        gpu->trim_pool(0);
+        return;
+    }
+    const auto reuse = gpu->pool_stats().audit.reuses;
+    auto same = plane(4096);
+    require(gpu->pool_stats().audit.reuses == reuse+1, "preview storage was not reused");
+    gpu->trim_pool(0);
+    auto second = plane(4096), third = plane(4096), fourth = plane(4096);
+    { auto overflow = plane(4096); }
+    require(gpu->pool_stats().free_buffers == 0, "retained a fifth plane");
+    // A released plane can still be referenced by a pending GPU copy.
+    uint32_t marker = 0x12345678, copied = 0;
+    auto source = gpu->upload_persistent(&marker, sizeof marker, error);
+    auto result = gpu->alloc_persistent(sizeof copied, error);
+    require(source && result && gpu->copy(same.get(), 0, source.get(), 0, sizeof marker, error) &&
+            gpu->copy(result.get(), 0, same.get(), 0, sizeof marker, error), error);
+    same.reset();
+    { auto different = plane(8192); }
+    require(gpu->read(result.get(), 0, &copied, sizeof copied, error) && copied == marker,
+            "preview slot recycled while queued");
+    source.reset(); result.reset(); second.reset(); third.reset(); fourth.reset();
+    for (size_t n=2; n<=32; ++n) {
+        { auto resized = plane(4096*n); }
+        require(gpu->pool_stats().free_buffers == 4, "unbounded preview pool");
+    }
+    { auto large = plane(960*960*12+4); }
+    require(gpu->pool_stats().free_bytes <= 4*4096*32, "cached an oversized plane");
+    gpu->trim_pool(0);
+    const auto after = gpu->pool_stats();
+    require(!after.free_bytes && after.persistent_bytes == before.persistent_bytes &&
+            after.audit.over_releases == before.audit.over_releases, "preview trim leaked storage");
+    std::puts("OFX preview: exact reuse, overflow, queued copies, resizing and trim passed");
+}
+
+void check_spectral(Gpu* gpu) {
+    constexpr uint32_t wavelengths = 81;
+    std::vector<float> density(3 * wavelengths), base(wavelengths), light(3 * wavelengths);
+    for (size_t i = 0; i < density.size(); ++i) {
+        density[i] = float(int((i * 37) % 127) - 10) / 113.f;
+        light[i] = i < 12 || i >= 237 ? 0.f : float((i * 31) % 73) / 2920.f;
+    }
+    for (uint32_t i = 0; i < wavelengths; ++i) base[i] = float((i * 47) % 89) / 99.f;
+    std::string error;
+    auto chd = gpu->upload(density.data(), density.size()*4, error);
+    auto bg = gpu->upload(base.data(), base.size()*4, error);
+    auto ixs = gpu->upload(light.data(), light.size()*4, error);
+    require(chd && bg && ixs, error);
+    const float gain[] = {0.85f, 1.5f, 0.13f, 0.0f, -0.015f, 0.001f};
+    for (uint32_t n : {1u, 17u, 255u, 256u, 257u, 65539u}) {
+        std::vector<float> input(n*3), guard(n*3+32, -123.f);
+        for (size_t i = 0; i < input.size(); ++i)
+            input[i] = float(int((i * 733) % 65521) - 8329) / 11573.f;
+        auto src = gpu->upload(input.data(), input.size()*4, error);
+        require(bool(src), error);
+        for (uint32_t linear : {0u, 1u}) {
+            const uint32_t meta[] = {n, wavelengths, linear};
+            auto run = [&](const char* kernel) {
+                auto result = gpu->upload(guard.data(), guard.size()*4, error);
+                require(result && gpu->dispatch(kernel, {Arg::buf(src), Arg::buf(chd), Arg::buf(bg),
+                        Arg::buf(ixs), Arg::inline_bytes(gain,6), Arg::inline_bytes(meta,3),
+                        Arg::buf(result)}, n, error), error);
+                std::vector<float> values(guard.size());
+                require(gpu->read(result.get(), 0, values.data(), values.size()*4, error), error);
+                for (size_t i = 0; i < values.size(); ++i)
+                    require(i < input.size() ? std::isfinite(values[i]) && values[i] != guard[i]
+                                              : values[i] == guard[i], "spectral output or guard");
+                return values;
+            };
+            auto original = run("spk_spectral_epilogue");
+            auto tiled = run("spk_spectral_tile");
+            require(!std::memcmp(original.data(), tiled.data(), original.size()*4),
+                    "shared spectral coefficients changed float bits");
+        }
+    }
+    std::puts("OFX spectral: 81 wavelengths, 6 sizes, log and linear matched bit for bit");
 }
 
 void check_fir(Gpu* gpu) {
@@ -189,6 +286,8 @@ int main(int argc, char** argv) try {
         std::puts("Requires the enabled CUDA-Vulkan path");
         return 77;
     }
+    check_preview_pool(gpu.get());
+    check_spectral(gpu.get());
     check_fir(gpu.get());
     check_mixtures(gpu.get());
     check_quantization(gpu.get());
