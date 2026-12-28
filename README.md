@@ -1,190 +1,56 @@
 # FilmWeave
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · **Windows x64 · DaVinci Resolve · OFX 0.27 candidate**
 
-This repository develops the **FilmWeave OpenFX plug-in for DaVinci Resolve
-on Windows**. Start with the [OFX build and installation guide](ofx/README.md)
-or the [Chinese introduction](docs/OFX-INTRO.zh-CN.md). Development is on
-`main`. The shared C++ engine and the other frontends from the source snapshot
-are also here. Their supported operations and validation differ by backend.
+FilmWeave brings a photographic darkroom into the Resolve Color page. Choose a film stock, expose the negative, then decide how to print and scan it. The same negative can produce different color and contrast depending on the paper or motion picture print stock you pair it with.
 
-FilmWeave is an independent Windows OFX project based on SpektraLab. The original plug-in ID and bundle path are retained for existing projects.
+FilmWeave is an independent Windows plug-in built on the [SpektraLab](https://github.com/JamesQiu2005/SpektraLab) engine. It uses measured material profiles to model film development, light passing through the negative, and the response of the print. Halation and emulsion scatter also depend on nearby pixels, so a bright window against a dark room is a useful test shot.
 
-## Upstream macOS desktop app
+[Build and install](ofx/README.md) · [Color workflow (中文)](docs/OFX-CONTROLS.zh-CN.md) · [Performance tests (中文)](docs/OFX-027-PERFORMANCE.zh-CN.md)
 
-A film and print simulator for macOS. Open a RAW and pick a film and paper to
-render a physically modelled print with grain, halation, couplers and enlarger
-filtration.
+## Install on Windows
 
-![SpektraLab: Lower Manhattan on Kodak Portra 160, printed on Kodak Vision 2383](screenshots/Screenshot_English.png)
+You need DaVinci Resolve and a Vulkan-capable GPU and driver. Compatible NVIDIA systems can exchange frames directly between CUDA and Vulkan. The plug-in also supports transfers through system memory.
 
-- **Spectral, not a LUT.** Light is traced through 81 wavelengths, the film's
-  dye layers and the paper's, the way a darkroom does it.
-- **Physical units.** Tell it the negative is 120 or 35 mm and the grain,
-  halation and coupler diffusion scale with the frame in micrometres.
-- **Metal engine.** The macOS app compiles the C++ engine directly into
-  the binary. [Historical reference timings](ARCHITECTURE.md#87-speed-and-size-measured)
-- **One colour pipeline.** ProPhoto RGB throughout; each export is gamut-mapped
-  once into the space you ask for, and proofed before it is written.
-- **The film itself.** Film Edge prints the frame on its own strip — rebate,
-  perforations, each stock's edge print and frame numbers, measured on real
-  strips — in 135, half frame, XPan, 645 to 6×9, 6×12 and 6×17. Date Back
-  exposes a date onto the negative.
-- **Half-frame pairs.** Two frames on one piece of film, side by side or one
-  above the other, each with its own exposure, white balance, print and grade.
-- **Scriptable.** `spektralab` (CLI) and an MCP server drive the same session
-  the window does. Off until enabled in Settings.
+1. If you have the packaged FilmWeave ZIP, extract it completely and close Resolve. If you downloaded the GitHub **source** ZIP, follow the [build guide](ofx/README.md#build-and-install) first.
+2. Run `Install.cmd` as administrator. Keep the backup path printed by the installer. Install the whole bundle so the shaders and material profiles match the binary.
+3. Open the Color page, search Effects for **FilmWeave**, and add it to a node. After rendering a frame, click **Check Input / CST Guide** to see the version and active transfer path.
 
-| RAW decode ⟷ film and paper (⌥\\) | grain at 1:1 |
+The plug-in uses Simplified Chinese when Resolve is set to Chinese and English otherwise. Existing projects retain the ID `com.spektralab.ofx.film` and the folder `SpektraLab.ofx.bundle`. If a grade used automatic or locked exposure before 0.25, check a project copy first. Exposure is now manual and starts at 0 EV.
+
+## Grade your first shot
+
+In a manually managed DaVinci YRGB project, start with this node order. CST means Color Space Transform.
+
+```text
+Camera footage → CST to Rec.2020 / Linear → FilmWeave → Grade → Output CST
+```
+
+Match the plug-in's working space to the signal **at its input**. If your node already receives DaVinci Wide Gamut / DaVinci Intermediate, select that space in FilmWeave. When Resolve Color Management handles the input and display transforms, leave those transforms to Resolve.
+
+Try **Kodak Portra 400** with **Kodak Portra Endura**. Keep exposure fixed and switch only the paper. Then restore the paper and switch only the film. The material shown under the film selector tells you what was actually used. Automatic pairing can change both at once.
+
+| What you want to adjust | Where to start |
 |---|---|
-| ![Before and after](screenshots/natural_halation.png) | ![Grain at 1:1](screenshots/physically_accurate_grain.png) |
+| Where shadows and highlights fall on the film curve | Film exposure or an upstream node. This can also change contrast. |
+| Print brightness, warmth or green–magenta balance | Print exposure and the yellow and magenta filters. |
+| Light spreading around bright edges | Halation range, highlight boost and emulsion scatter. |
+| Final brightness and contrast | A grading node after FilmWeave, before the display transform. |
 
-### Install the upstream macOS app
+The default scan follows the working space. Choose **Match Desktop sRGB** to compare with an sRGB desktop render using the same film, paper and exposure. For more room to grade, **Grading** skips the final CAM16 compression. Both Grading and DWG/Intermediate use float32 output. The film and paper curves still apply.
 
-Download the DMG from [spektralab.app](https://spektralab.app) or the
-[upstream macOS releases](https://github.com/JamesQiu2005/SpektraLab/releases), open it and
-drag SpektraLab to Applications. It is signed with a Developer ID and
-notarised by Apple, so it opens like any other app.
+## What we measured
 
-Apple silicon, macOS 15 or later.
+On an RTX 5070 Laptop GPU, a standalone 0.27 comparison used one 3840 × 2160 photo, alternating the initial and optimized builds across four pairs of runs. Median device time fell from **49.98 to 44.84 ms** per full-resolution frame and from **8.26 to 6.17 ms** during exposure edits. All 72 frozen RGBA cases matched bit for bit.
 
-Releases before 1.3.3 are ad-hoc signed. For one of those, clear the
-quarantine once:
+These timings exclude decoding, display and encoding. First-preview latency and film switching showed mixed results. Resolve playback and export performance for this build still need host testing. See the [test conditions and slow-frame results](docs/OFX-027-PERFORMANCE.zh-CN.md#第二轮独立对照).
 
-```bash
-xattr -d -r com.apple.quarantine /Applications/SpektraLab.app
-```
+## Development
 
-## Select and sync photos
-
-Click a photo to make it the current photo, then Command-click other photos to
-add or remove them without moving the current photo. Command+A (Edit → Select
-All Photos) selects the library and keeps the current photo as the sync source.
-In a newly opened folder it opens the first photo. Command+A inside a text field
-still selects text.
-
-Under Settings Clipboard, tick the groups to transfer and choose **Sync to N**
-(or Edit → Sync Settings). This reads the current photo's latest edits, preserves
-the clipboard and source photo, and saves the other selected photos immediately.
-They develop with those settings when opened. Crop, Post-Dev adjustments, lens
-correction, Film Edge and Date Back stay with each photo, following the existing
-clipboard rules. As Shot white balance and fitted Scene Placement are resolved
-for each target. Sync has no batch undo; the status reports writes and failures.
-Selection and sync are disabled during batch export.
-
-## Film Edge, Date Back and half-frame pairs
-
-**Film Edge** (left rail) turns the canvas into the film: pick a format and the
-frame is cut to its gate and shown on the strip, with the stock's own edge
-print and a frame number you can set; a strip scan ends at the film's edges.
-The crop becomes the framing in the gate, so it is part of the
-negative. **Date Back** exposes the shooting date (or a date you type) into the
-frame; it needs no film edge. With one, it can print the shooting data beside
-the frame at the same time, and on 120 (645 to 6×9) the date and the data go
-in the film margin, where a medium-format back printed them.
-
-**A half-frame pair** is two frames on one frame's worth of 135. With Film Edge
-on *Half*, **Enter Half-Frame Pair** appears under the format (or pick two
-photos and press ⌘J). The canvas shows two holes; an empty one has a **+**.
-Click a hole to pick its frame: Input / Camera, Scene Placement, the Enlarger
-and Post-Dev then act on that frame alone, and *+ Film* moves the film around
-it too. Right-click a hole to replace, turn or crop its frame. In the crop
-mode, drag moves the picture under its hole and scroll or pinch scales it about
-the pointer. A pair is one item in the filmstrip and exports as one picture.
-
-Drag a thumbnail along the filmstrip to reorder a folder; the order is kept for
-that folder. A file dropped from Finder still opens and edits.
-
-## Build the macOS app
-
-Xcode 26.6.
-
-```bash
-engine/build.sh bundle                 # engine, kernels, baked resources
-cd modern_UI/Spektrafilm
-xcodebuild -project Spektrafilm.xcodeproj -scheme Spektrafilm \
-           -derivedDataPath build/DerivedData build
-```
-
-Re-run `engine/build.sh bundle` whenever `engine/resources/` changes. If Xcode
-suddenly cannot find `metal`, clean the build folder (⇧⌘K): the Metal
-toolchain's mount path changed under a cached build.
-
-## Test the macOS app
-
-```bash
-cd modern_UI/Spektrafilm
-xcodebuild -project Spektrafilm.xcodeproj -scheme SpektrafilmTests \
-           -derivedDataPath build/DerivedData test
-```
-
-Provide licensed camera fixtures through a `tests/` symlink at the repository
-root to run cases that require them. These files are outside this source
-snapshot. Record the actual test and skip counts from the test result for the
-checked-out revision. [Verification and external fixtures](ARCHITECTURE.md#9-verification)
-
-## Layout
-
-| | |
-|---|---|
-| `modern_UI/Spektrafilm/` | the app: SwiftUI, AppKit, Metal |
-| `engine/` | shared C++20 pipeline, Metal/MSL and Vulkan/GLSL kernels, C ABI |
-| `engine/resources/` | tracked baked constants, material profiles and print LUTs |
-| `ofx/` | Windows Resolve OpenFX plug-in and bridge probes |
-| `resolve/` | Resolve print-LUT tools and demo inputs |
-| `windows_UI/` and `desktop/` | Qt Quick and Tauri desktop frontends |
-| `ARCHITECTURE.md` | how it fits together — start here |
-| `AGENTS.md` | conventions and the traps that cost real time |
-
-## Windows development
-
-The source tree also contains a C++/Vulkan backend, native LibRaw decoding,
-RGB16 TIFF export and Windows desktop viewers.
-See the [Windows build guide](engine/WINDOWS.md) and
-[feature coverage](engine/WINDOWS_FEATURE_COVERAGE.md) for the tested scope.
-The [Qt Quick frontend](windows_UI/README.md) brings the film/print editor layout
-to Windows; the [minimal Win32 viewer](engine/WINDOWS_DESKTOP.md) is also retained.
-The macOS product described above has additional interface and display features.
-
-## Contributing
-
-Pull requests are welcome. Three rules:
-
-- **Target `main` in this repository.** The upstream desktop repository has a
-  separate branch policy.
-- **Split your work into reviewable commits.** One commit per change, each with
-  a message that says what it does and why. A single commit that dumps a whole
-  feature, a rename and a reformat together cannot be reviewed and will not be
-  merged.
-- **Respect the open-source community.** Keep the licences and credits intact
-  (see below), credit the work you build on, and be civil in issues and reviews.
+The [OFX adapter](ofx/src) and [C++ engine](engine/src) run in-process. [Material data](engine/resources) ships with the plug-in. See the [render contract](API-SPEC-callable-render-service.md), [roadmap](ofx/PLAN.md) and [original desktop documentation](https://github.com/LlEeOo-Z/FilmWeave/blob/ce005d4c7952175894cd6d7281a56945682191ad/README.md#upstream-macos-desktop-app).
 
 ## Credits and licence
 
-The film process model, its 28 measured color profiles and the print LUTs are
-[spektrafilm](https://github.com/andreavolpato/spektrafilm) by Andrea Volpato;
-4 new measured B&W profiles are by Hanze Qiu;
-SpektraLab is a native C++/Metal port of that engine and the application built
-around it.
+Andrea Volpato's [spektrafilm](https://github.com/andreavolpato/spektrafilm) provides the process model, measured color profiles and print LUTs. Hanze Qiu contributed the black-and-white profiles. SpektraLab provided the native engine and desktop implementation.
 
-| | |
-|---|---|
-| app and engine | GPL-3.0-or-later |
-| film and paper profiles, print LUTs | CC BY-SA 4.0 |
-| metal-cpp | Apache-2.0 |
-
-All texts ship inside the app, under **SpektraLab → About SpektraLab**.
-
-## Trademark
-
-SpektraLab™ and the SpektraLab icon are managed by Guangzhou Songzi Intelligent
-Technology Services Co., Ltd.; trademark registration is in progress.
-
-Forks are welcome. You can study, modify, port and redistribute the code under
-its licences, which cover the code and data but not the name or the icon. Keeping
-both in a personal fork is fine. If you publish a build for other people, even a
-free one, please give it its own name and icon. You are welcome to say it is
-based on SpektraLab, as long as it is clear that your project is unofficial.
-
-We reserve the right to act against builds that pass themselves off as official
-or imply our endorsement.
+[Code](LICENSE.txt) is GPL-3.0-or-later. Film and paper profiles and print LUTs are CC BY-SA 4.0. See [licences](license) and the notices bundled with third-party components. FilmWeave is unofficial. The SpektraLab name and icon remain with their respective owners.
