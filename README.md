@@ -1,6 +1,10 @@
 # FilmWeave
 
-**English** · [简体中文](README.zh-CN.md) · **Windows x64 · DaVinci Resolve · OFX 0.27 candidate**
+**English** · [简体中文](README.zh-CN.md) · **Windows x64 · DaVinci Resolve · OFX 0.27**
+
+[**Download FilmWeave 0.27 for Windows x64 (ZIP)**](https://github.com/LlEeOo-Z/FilmWeave/releases/download/v0.27/FilmWeave-OFX-0.27-Windows-x64.zip) · [Release notes](https://github.com/LlEeOo-Z/FilmWeave/releases/tag/v0.27)
+
+Close Resolve, extract the ZIP, then right-click `Install.cmd` and choose **Run as administrator**. Reopen Resolve and search for **FilmWeave**.
 
 FilmWeave brings a photographic darkroom into the Resolve Color page. Choose a film stock, expose the negative, then decide how to print and scan it. The same negative can produce different color and contrast depending on the paper or motion picture print stock you pair it with.
 

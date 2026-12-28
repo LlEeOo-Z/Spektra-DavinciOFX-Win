@@ -1,6 +1,10 @@
 # FilmWeave
 
-[English](README.md) · **简体中文** · **Windows x64 · DaVinci Resolve · OFX 0.27 候选版**
+[English](README.md) · **简体中文** · **Windows x64 · DaVinci Resolve · OFX 0.27**
+
+[**下载 FilmWeave 0.27 Windows x64 安装包（ZIP）**](https://github.com/LlEeOo-Z/FilmWeave/releases/download/v0.27/FilmWeave-OFX-0.27-Windows-x64.zip) · [版本说明](https://github.com/LlEeOo-Z/FilmWeave/releases/tag/v0.27)
+
+关闭达芬奇，完整解压 ZIP，右键点击 `Install.cmd`，选择「以管理员身份运行」。重新打开达芬奇后，在效果库搜索 **FilmWeave**。
 
 FilmWeave 把底片曝光、显影、印相和扫描放进达芬奇调色页的一个节点。你可以先选一卷胶片，再决定用什么相纸或电影正片印出来。即使底片完全相同，换一种印相材料，画面的色彩和反差也会变化。
 
