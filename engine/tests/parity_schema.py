@@ -347,6 +347,10 @@ NATIVE_ONLY = {
 
 
 if sys.platform == "win32":
+    NATIVE_ONLY["highlight_extension_ev"] = {
+        "path": "print_render.highlight_extension_ev", "type": "float", "layer": "print",
+        "default": 0.0, "live": False, "range": [0.0, 3.0],
+    }
     NATIVE_ONLY["output_gamut_compression"] = {
         "path": "io.output_gamut_compress.algorithm", "type": "str", "layer": "print",
         "default": "cam16ucs", "live": False, "range": None,

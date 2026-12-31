@@ -59,7 +59,7 @@ inline const Text* texts(size_t& count) {
     static const Text rows[] = {
         {"working_color_space", "Input / Output Space", u8"输入／输出空间", "Match both the primaries and gamma at this node. DWG uses DaVinci Intermediate. Rec.2020 and Rec.709 use Linear.", u8"与节点的实际色域和伽马一致。DWG 使用 DaVinci Intermediate，Rec.2020 和 Rec.709 使用 Linear。"},
         {"scan_gamut", "Print Scan", u8"印相扫描", "Grading skips CAM16 gamut and lightness compression and forces float32. Follow and Desktop sRGB keep CAM16. All modes keep the film and paper curves.", u8"调色优先跳过 CAM16 色域与亮度压缩，强制浮点输出。跟随工作空间与匹配桌面版 sRGB 保留 CAM16。各模式均保留胶片和相纸曲线。"},
-        {"output_precision", "Output Precision", u8"输出精度", "DWG or Grading always uses float32. In the other modes Auto retains the legacy 0-1 16-bit conversion. Choose Always Float32 for extended range.", u8"DWG 或调色优先始终输出浮点 32 位。其他组合在自动模式下沿用传统 16 位转换并限制到 0～1。需要保留负值和超白时选始终浮点。"},
+        {"output_precision", "Output Precision", u8"输出精度", "DWG, Grading or Highlight Extension always uses float32. In the other modes Auto retains the legacy 0-1 16-bit conversion. Choose Always Float32 for extended range.", u8"DWG、调色优先或开启高光延展时始终输出浮点 32 位。其他组合在自动模式下沿用传统 16 位转换并限制到 0～1。需要保留负值和超白时选始终浮点。"},
         {"color_wiring_guide", "CST / Color Management Guide", u8"CST／色彩管理接线说明", "Read before connecting transforms.", u8"连接色彩变换前请阅读。"},
         {"check_color_wiring", "Check Input / CST Guide", u8"检查输入／CST 接线", "Shows the last transfer path and checks 81 input samples. Cannot identify a CST or gamma from pixels.", u8"显示上次渲染的传输方式，检查输入格式和 81 个采样点。无法从像素判定真实色域、伽马或 CST 设置。"},
         {"shoot_group", "Shoot / Negative", u8"拍摄／负片", "Changes here require a new negative.", u8"此组修改需要重新生成负片。"},
@@ -72,6 +72,7 @@ inline const Text* texts(size_t& count) {
         {"halation_scatter_amount", "Emulsion Scatter Amount", u8"乳剂散射强度", "1 preserves the model; 0 removes scatter. Separate from halo area. Halation switch disables both.", u8"1 保留原有模型，0 移除散射。与光晕面积独立；光晕总开关同时控制两者。"},
         {"print_group", "Print", u8"印相", "Changes reuse the cached negative.", u8"此组修改复用缓存负片，仅重新印相。"},
         {"print_stock", "Print Stock", u8"相纸／正片型号", "Match Film Profile follows the film's reference print material. Choose a named material to keep that print when changing film.", u8"「匹配胶片的印相材料」跟随胶片的数据配置。选定具体材料后，切换胶片时会继续使用该材料。"},
+        {"highlight_extension_ev", "Highlight Extension (EV)", u8"高光延展（档）", "Gradually lifts bright print tones above twice middle grey. Zero preserves the original scan. Positive values force float32. Roll off superwhites downstream.", u8"印相亮度超过中灰两倍后逐渐提亮，数值为最大提亮档数。0 保留原扫描结果。开启时强制浮点 32 位，请在后置节点压回超白。"},
         {"print_exposure", "Print Exposure", u8"印相曝光", "SMALLER values print BRIGHTER; LARGER values print DARKER. Reuses the negative.", u8"数值越小，印相越亮；数值越大，印相越暗。复用负片。"},
         {"y_filter_shift", "Yellow Filter (Blue / Warm)", u8"黄色滤色片（蓝／暖）", "Physical enlarger offset, +/-40 CC. Positive prints bluer/cooler; negative warmer. Neutral 0. Reuses the negative.", u8"物理放大机黄色滤色偏移，范围 ±40 CC。正值偏蓝／冷，负值偏暖；0 为中性，复用负片。"},
         {"m_filter_shift", "Magenta Filter (Green / Magenta)", u8"洋红滤色片（绿／洋红）", "Physical enlarger offset, +/-40 CC. Positive prints greener; negative more magenta. May change brightness. Neutral 0.", u8"物理放大机洋红滤色偏移，范围 ±40 CC。正值偏绿，负值偏洋红；也可能改变亮度，0 为中性。"},

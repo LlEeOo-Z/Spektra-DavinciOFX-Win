@@ -9,7 +9,7 @@ are on `main`. [中文插件介绍](../docs/OFX-INTRO.zh-CN.md)
 Use 64-bit Visual Studio 2022 with C++ desktop development, CMake 3.20 or
 later, the Vulkan SDK for headers and `glslangValidator`, and a Vulkan-capable
 graphics driver to render. Run from the repository root in PowerShell.
-For the 0.27 accelerated build set `$sdk` to the NVIDIA CUDA Toolkit root that
+For the 0.28 accelerated build set `$sdk` to the NVIDIA CUDA Toolkit root that
 contains `include/cuda.h` and `lib/x64/cuda.lib`. The plug-in uses the driver
 API and delay-loads nvcuda.dll. Users do not need the SDK. Set `$sdk = ''`
 for a host-memory-only build. Keep the SDK option consistent in both trees.
@@ -34,7 +34,11 @@ without installing anything.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\ofx\deploy.ps1"
 ```
 
-0.27 keeps the manual exposure, scan targets and grading controls from 0.25.
+The 0.28 development build adds **Highlight Extension (EV)** under Print.
+It defaults to zero and requires the bundled `spk_print_highlights.spv`.
+Positive values force float32 and lift bright print tones before output
+encoding. Use a downstream roll-off for values above display white.
+See [highlight checks](../docs/OFX-CONTROLS.zh-CN.md#高光延展).
 Check pre-0.25 grades that used automatic exposure or saved locks on project
 copies. Select DWG / Intermediate only on nodes receiving that encoding.
 Grading skips CAM16 compression. Both options force float32.

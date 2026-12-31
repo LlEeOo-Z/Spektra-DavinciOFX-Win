@@ -285,6 +285,7 @@ struct PrintRenderParams {
     // Print-layer EDR master toggle. It defaults off so the legacy print
     // path remains byte-identical until the user opts in.
     bool edr_enabled = false;
+    double highlight_extension_ev = 0.0;  ///< Optional linear print-scan gain, Windows OFX.
 };
 
 // RFC-023's Scene Latitude Mapping: a pointwise gain before spectral

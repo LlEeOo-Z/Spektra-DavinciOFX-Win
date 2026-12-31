@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OFX = ROOT / "ofx"
 BUNDLE = "SpektraLab.ofx.bundle"
 BINARY = "Contents/Win64/SpektraLab.ofx"
-VERSION = "0.27"
+VERSION = "0.28"
 NAME = f"FilmWeave-OFX-{VERSION}-Windows-x64"
 LICENSES = {
     "Credits-and-Project-README.md": "README.md",
@@ -50,7 +50,7 @@ def checked_files(build):
                for k in kernels.split(";")}
     required = {"vulkan/spk_ofx_input.spv", "vulkan/spk_ofx_present.spv",
                 "vulkan/spk_iir_df_lines.spv", "vulkan/spk_iir_df_acc.spv", "vulkan/spk_fir_tile.spv",
-                "vulkan/spk_spectral_epilogue.spv", "vulkan/spk_spectral_tile.spv",
+                "vulkan/spk_spectral_epilogue.spv", "vulkan/spk_spectral_tile.spv", "vulkan/spk_print_highlights.spv",
                 "vulkan/spk_cctf_decode.spv", "vulkan/spk_cctf_encode_matrix.spv"}
     if not required <= shaders.keys():
         raise ValueError(f"Missing required CUDA, filter or transfer shaders: {required - shaders.keys()}")

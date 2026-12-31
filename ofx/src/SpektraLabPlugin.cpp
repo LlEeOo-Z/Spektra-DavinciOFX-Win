@@ -113,6 +113,7 @@ public:
         print_stock_ = fetchChoiceParam(kPrintStockParam);
         resolved_print_stock_ = fetchStringParam(kResolvedPrintStockParam);
         exposure_ = fetchDoubleParam(kExposureParam);
+        highlights_ = fetchDoubleParam("highlight_extension_ev");
         print_exposure_ = fetchDoubleParam(kPrintExposureParam);
         halation_ = fetchBooleanParam(kHalationParam);
         yellow_ = fetchDoubleParam("y_filter_shift");
@@ -347,6 +348,7 @@ private:
                                           spektralab::ofx::kFilmStockOptionCount, film_index);
         settings.print_stock = spektralab::ofx::print_stock_for_choice(film_index, print_index).value;
         settings.exposure_compensation_ev = exposure_->getValueAtTime(time);
+        settings.highlight_extension_ev = highlights_->getValueAtTime(time);
         settings.print_exposure = print_exposure_->getValueAtTime(time);
         settings.halation_active = halation_->getValueAtTime(time);
 
@@ -368,6 +370,7 @@ private:
     OFX::ChoiceParam* print_stock_ = nullptr;
     OFX::StringParam* resolved_print_stock_ = nullptr;
     OFX::DoubleParam* exposure_ = nullptr;
+    OFX::DoubleParam* highlights_ = nullptr;
     OFX::DoubleParam* print_exposure_ = nullptr;
     OFX::BooleanParam* halation_ = nullptr;
     std::mutex render_mutex_;
@@ -524,6 +527,8 @@ void SpektraLabPluginFactory::describeInContext(OFX::ImageEffectDescriptor& desc
     print_exposure->setDisplayRange(0.25, 4.0);
     print_exposure->setDigits(3);
     print_exposure->setIncrement(0.01);
+    numeric_control(desc, "highlight_extension_ev", "Highlight Extension (EV)",
+        "Lift bright print tones before output encoding. Positive values force float32.", print, 0, 0, 3);
     numeric_control(desc, "y_filter_shift", "Yellow Filter (Blue / Warm)",
         "Physical enlarger yellow filter offset, +/-40 CC. Positive prints bluer/cooler; negative warmer. Neutral is 0. Reuses the negative; not a display white balance.", print, 0, -1, 1);
     numeric_control(desc, "m_filter_shift", "Magenta Filter (Green / Magenta)",

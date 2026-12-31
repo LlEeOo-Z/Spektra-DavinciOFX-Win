@@ -796,6 +796,7 @@ private:
         gpu::BufferRef output_matrix;
         gpu::BufferRef edr_params;
         gpu::BufferRef edr_lut;
+        gpu::BufferRef highlight_params;
 
         gpu::BufferRef cam16_m2x, cam16_m2r, cam16_cmax, cam16_k;
         size_t cam16_nl = 0, cam16_nh = 0;

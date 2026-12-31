@@ -214,6 +214,7 @@ const SchemaField kFields[] = {
     {"scan_color_space",         "io.scan_color_space",                  S, PRINT, false, 0, 0, false},
 #ifdef _WIN32
     {"output_gamut_compression", "io.output_gamut_compress.algorithm",   S, PRINT, false, 0, 0, false},
+    {"highlight_extension_ev", "print_render.highlight_extension_ev",    F, PRINT, true, 0.0, 3.0, false},
 #endif
     // The app's *preview resolution*: the `live` tier's long edge, and so the
     // size every interactive edit renders at. PRINT layer, because it is a
@@ -250,6 +251,7 @@ double* float_slot(Params& p, const std::string& path) {
     if (path == "io.geometry.crop_h") return &p.io.geometry.crop_h;
     if (path == "io.geometry.rotation_deg") return &p.io.geometry.rotation_deg;
     if (path == "enlarger.print_exposure") return &p.enlarger.print_exposure;
+    if (path == "print_render.highlight_extension_ev") return &p.print_render.highlight_extension_ev;
     if (path == "enlarger.m_filter_shift") return &p.enlarger.m_filter_shift;
     if (path == "enlarger.y_filter_shift") return &p.enlarger.y_filter_shift;
     if (path == "enlarger.filter_shift_scale") return &p.enlarger.filter_shift_scale;

@@ -217,6 +217,7 @@ constexpr KernelSpec kKernels[] = {
     {"spk_boost", 4, kWorkgroup},
     {"spk_bw_correct", 4, kWorkgroup},
     {"spk_edr", 5, kWorkgroup},
+    {"spk_print_highlights", 4, kWorkgroup},
     {"spk_cctf_decode", 3, kWorkgroup},
     {"spk_zoom_bilinear_mirror", 3, kWorkgroup},
     {"spk_tier_downscale", 4, kWorkgroup},

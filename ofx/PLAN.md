@@ -1,5 +1,9 @@
 # FilmWeave OFX 插件开发总计划
 
+## 2026-12-31 Windows OFX 0.28 本地测试版
+
+[高光延展](../docs/OFX-CONTROLS.zh-CN.md#高光延展)已完成独立灰阶、实片和传输对照，默认关闭。下一步在工程副本上固定前后 CST，检查亮部波形、云层、白色物体和参数保存重开。本机已安装 0.28，76 项文件及 OFX 加载检查通过。0.28 安装包已构建，Resolve 工程副本验收仍待完成。
+
 **FilmWeave 0.27**　[项目主页](https://github.com/LlEeOo-Z/FilmWeave)。在 Resolve 中搜索 FilmWeave。改名后插件 SHA-256 以 `EBBD6C79` 开头。保留 `com.spektralab.ofx.film`、`SpektraLab.ofx.bundle` 和原环境变量。下文的历史散列对应改名前的构建。
 
 ## 2026-12-28 Windows OFX 0.27 候选

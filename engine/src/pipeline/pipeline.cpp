@@ -394,6 +394,17 @@ bool Pipeline::build(const Params& params, std::string& error) {
         if (!baked_.output_matrix) return false;
     }
 
+    // Use the scan primaries here, including when a desktop sRGB scan
+    // will be converted back to a different working space.
+    baked_.highlight_params = {};
+    if (params_.print_render.highlight_extension_ev > 0 && !params_.io.scan_film && !di_active_) {
+        Mat3 m;
+        if (!colour_->matrix_RGB_to_XYZ(scan_space, nullptr, "CAT02", m, error)) return false;
+        const double p[] = {m.m[1][0], m.m[1][1], m.m[1][2], params_.print_render.highlight_extension_ev};
+        baked_.highlight_params = gpu_->upload_persistent_f32(p, 4, error);
+        if (!baked_.highlight_params) return false;
+    }
+
     // EDR is applied to the completed linear print scan immediately before
     // CCTF encoding. Each print profile carries its measured native-Y ->
     // extended-Y table. No table means no calibrated EDR; never substitute
@@ -493,6 +504,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
     node_count_ += contrast_mask_wanted() ? 1 : 0;                       // RFC-024 analysis
     node_count_ += 4 + (og.algorithm != "off");                         // scan..gamut_compress
     node_count_ += params_.print_render.edr_enabled && !params_.io.scan_film ? 1 : 0;
+    node_count_ += baked_.highlight_params ? 1 : 0;
     node_count_ += params_.scanner.lens_blur > 0.0 ? 1 : 0;              // scanner_blur
     node_count_ += (params_.scanner.unsharp_mask[0] > 0.0 &&
                     params_.scanner.unsharp_mask[1] > 0.0) ? 1 : 0;      // unsharp
@@ -2241,6 +2253,16 @@ bool Pipeline::print_output(const Chain& in, Chain& out, std::string& error) {
     // reduce its requested tail separation, and immediately before encoding.
     Image cur = in.cur, next;
     SPK_NODE(node_edr(cur, next, error)); cur = next;
+    if (baked_.highlight_params) {
+        Timer timer(this, "scanning.highlight_extension");
+        if (!alloc_like(cur, next, error)) return false;
+        const uint32_t n[] = {uint32_t(cur.pixels())};
+        SPK_NODE(gpu_->dispatch("spk_print_highlights",
+                                {gpu::Arg::buf(cur.buf), gpu::Arg::buf(baked_.highlight_params),
+                                 gpu::Arg::inline_bytes(n, 1), gpu::Arg::buf(next.buf)},
+                                cur.pixels(), error));
+        cur = next;
+    }
     if (baked_.scan_to_output) {
         Timer timer(this, "scanning.scan_to_output");
         SPK_NODE(matmul3(cur, baked_.scan_to_output, next, error)); cur = next;

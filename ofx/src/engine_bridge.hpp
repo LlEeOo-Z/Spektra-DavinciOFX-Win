@@ -86,6 +86,7 @@ struct RenderSettings {
     ScanMode scan = ScanMode::FollowWorking;
     double exposure_compensation_ev = 0.0;
     double print_exposure = 1.0;
+    double highlight_extension_ev = 0.0;
     bool halation_active = true;
     double y_filter_shift = 0.0;
     double m_filter_shift = 0.0;
@@ -96,7 +97,7 @@ struct RenderSettings {
 
     bool intermediate() const { return working_color_space == kDwg; }
     bool uses_float_output() const {
-        return float_output || intermediate() || scan == ScanMode::Grading;
+        return float_output || highlight_extension_ev > 0.0 || intermediate() || scan == ScanMode::Grading;
     }
     const char* scan_space() const { return scan == ScanMode::DesktopSRGB ? "sRGB" : ""; }
     const char* mapping() const { return scan == ScanMode::Grading ? "off" : "cam16ucs"; }

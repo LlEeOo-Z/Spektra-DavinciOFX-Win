@@ -1,0 +1,23 @@
+#version 450
+
+// Extend the completed linear print. One positive gain for all three
+// channels preserves chromaticity, signed components and superwhites.
+layout(local_size_x = 256) in;
+layout(set=0, binding=0, std430) readonly buffer Input { float rgb[]; } src;
+layout(set=0, binding=1, std430) readonly buffer Params { vec4 y_ev; } p;
+layout(set=0, binding=2, std430) readonly buffer Count { uint pixels; } n;
+layout(set=0, binding=3, std430) writeonly buffer Output { float rgb[]; } dst;
+
+void main() {
+    uint i = gl_GlobalInvocationID.y * (gl_NumWorkGroups.x * gl_WorkGroupSize.x) + gl_GlobalInvocationID.x;
+    if (i >= n.pixels) return;
+    uint k = 3u * i;
+    vec3 rgb = vec3(src.rgb[k], src.rgb[k+1u], src.rgb[k+2u]);
+    float y = dot(rgb, p.y_ev.xyz);
+    // Start one stop above 18% grey. Smooth joins keep the slope
+    // continuous at both ends, with no per-frame exposure statistics.
+    if (y > 0.36) rgb *= exp2(p.y_ev.w * smoothstep(0.36, 0.90, y));
+    dst.rgb[k] = rgb.x;
+    dst.rgb[k+1u] = rgb.y;
+    dst.rgb[k+2u] = rgb.z;
+}

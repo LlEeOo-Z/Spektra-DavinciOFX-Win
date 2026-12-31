@@ -2,7 +2,9 @@
 
 **FilmWeave 0.27**　[项目主页](https://github.com/LlEeOo-Z/FilmWeave)。在 Resolve 中搜索 FilmWeave。改名后插件 SHA-256 以 `EBBD6C79` 开头。保留 `com.spektralab.ofx.film`、`SpektraLab.ofx.bundle` 和原环境变量。下文的历史散列对应改名前的构建。
 
-> 更新于 2026-12-28。工作区为 [0.27 本机候选](OFX-027-PERFORMANCE.zh-CN.md)，见 §35。独立回归时系统安装的是 12 月 25 日的 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，见 §33。12 月 26 日的 0.25 优化基线见 §34。
+> 2026-12-31 工作区为 0.28 本地测试版，新增[高光延展](OFX-CONTROLS.zh-CN.md#高光延展)。需整包更新，含 `spk_print_highlights.spv`。系统仍安装 0.27，已核对 Resolve 加载路径。0.28 仅完成独立验收。
+>
+> 2026-12-28 记录为 [0.27 本机候选](OFX-027-PERFORMANCE.zh-CN.md)，见 §35。独立回归时系统安装的是 12 月 25 日的 [0.25 手动曝光与 DWG 候选版](OFX-025-GRADING.zh-CN.md)，见 §33。12 月 26 日的 0.25 优化基线见 §34。
 > [0.24 本机回归、散列及复跑方法](OFX-024-PERFORMANCE.zh-CN.md) · [下一步](../ofx/PLAN.md#下一步验收)
 > 交接范围：`engine/` Windows Vulkan 引擎、`ofx/` DaVinci Resolve OFX 插件、相关测试、部署与性能路线  
 > 0.24、0.25 的 Resolve 实测均采用隔离 ID。标准 ID 安装后的旧工程复测待完成。印相与扫描复测见 §26、§31，显存与 4K 独立对照见 §27–30。

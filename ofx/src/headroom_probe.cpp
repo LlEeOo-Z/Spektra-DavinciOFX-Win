@@ -74,6 +74,27 @@ int main(int argc,char** argv) try {
     require(lost&&preserved,"no complete-pipeline adjacent gray step improved");
     renderer.render_view(input.data(),w,h,0,argv[1],settings,&stats);
     require(stats.result_cache_hit,"float completed cache missed");
+    settings.float_output=false;
+    settings.highlight_extension_ev=1.5;
+    auto extended=renderer.render_view(input.data(),w,h,0,argv[1],settings,&stats);
+    require(extended.rgb32&&stats.negative_was_cached&&stats.invalidated=="print",
+            "highlight edit must reuse the negative and preserve float output");
+    auto lifted=pixels(extended);
+    for(size_t i=0;i<now.size();i+=3) {
+        double y=0.262700212*now[i]+0.677998072*now[i+1]+0.059301716*now[i+2];
+        double t=std::clamp((y-0.36)/0.54,0.0,1.0);
+        double gain=std::exp2(1.5*t*t*(3-2*t));
+        for(size_t c=0;c<3;++c) {
+            if(y<0.35) require(now[i+c]==lifted[i+c],"low tones changed");
+            require(std::abs(lifted[i+c]-now[i+c]*gain)<1e-5,"incorrect highlight gain or colour shift");
+        }
+    }
+    require(sample(lifted,4,1)>1 && sample(lifted,4,1)>sample(lifted,3,1),
+            "bright grey steps clipped or merged");
+    settings.highlight_extension_ev=0;
+    settings.float_output=true;
+    require(pixels(renderer.render_view(input.data(),w,h,0,argv[1],settings,&stats))==now,
+            "highlight reset did not restore the original scan");
     settings.print_exposure=1.1;
     renderer.render_view(input.data(),w,h,0,argv[1],settings,&stats);
     require(stats.negative_was_cached&&stats.invalidated=="print","float print edit lost negative cache");

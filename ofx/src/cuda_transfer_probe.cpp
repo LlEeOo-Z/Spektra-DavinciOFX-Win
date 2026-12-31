@@ -227,6 +227,15 @@ struct Case {
         run("dwg-follow", 3, s, full);
         s.scan = ScanMode::DesktopSRGB;
         run("dwg-desktop", 3, s, full, true);
+        // Keep the historical capture/compare sequence unchanged.
+        if (!baseline.is_open() && !capture.is_open()) {
+            s.highlight_extension_ev = 1.5;
+            run("dwg-highlights", 3, s, full, true);
+            if (!stats.negative_was_cached) throw std::runtime_error("highlight edit lost negative");
+            run("dwg-highlights-staged", 3, s, live, false, true);
+            s.highlight_extension_ev = 0.0;
+            run("dwg-highlights-reset", 3, s, full);
+        }
         s.working_color_space = "ITU-R BT.2020";
         run("back-to-linear", 3, s, full);
         s = RenderSettings{};

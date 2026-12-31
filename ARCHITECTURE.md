@@ -581,6 +581,10 @@ inside a field. `TypingKeyGuard` is a local key monitor that sends typing keys
   outside are opened (one file is "edit this"); the strip's own thumbnail is
   ignored; a file of the open folder goes on the canvas with the folder still
   around it.
+- **Selection** (`FrameSelection`) keeps the canvas frame and batch picks
+  independently observable. `Session` coordinates thumbnail gestures, frame
+  loading and the export guard. `SelectionModelTests` covers those paths in
+  macOS CI with temporary files and no external photo fixtures.
 - **Select all and Sync** (⌘A, Settings Clipboard ▸ Sync to N) write the ticked
   groups from the current frame to the picked set through the clipboard's own
   rules; there is no batch undo.

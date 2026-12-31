@@ -183,6 +183,7 @@ void validate_settings(const RenderSettings& settings) {
         if (!std::isfinite(v) || v < lo || v > hi)
             throw std::runtime_error("OFX control outside supported range");
     };
+    range(settings.highlight_extension_ev, 0, 3);
     range(settings.y_filter_shift, -1, 1);
     range(settings.m_filter_shift, -1, 1);
     range(settings.halation_amount, 0, 4);
@@ -215,6 +216,7 @@ bool settings_equal(const RenderSettings& a, const RenderSettings& b) {
            a.scan == b.scan &&
            a.exposure_compensation_ev == b.exposure_compensation_ev &&
            a.print_exposure == b.print_exposure &&
+           a.highlight_extension_ev == b.highlight_extension_ev &&
            a.halation_active == b.halation_active &&
            a.y_filter_shift == b.y_filter_shift && a.m_filter_shift == b.m_filter_shift &&
            a.halation_amount == b.halation_amount && a.halation_boost_ev == b.halation_boost_ev &&
@@ -226,6 +228,7 @@ std::string full_params_json(const RenderSettings& settings) {
            "  \"film_stock\": " + json_string(settings.film_stock) + ",\n" +
            "  \"print_stock\": " + json_string(settings.print_stock) + ",\n" +
            "  \"exposure_compensation_ev\": " + json_number(settings.exposure_compensation_ev) + ",\n" +
+           "  \"highlight_extension_ev\": " + json_number(settings.highlight_extension_ev) + ",\n" +
            "  \"print_exposure\": " + json_number(settings.print_exposure) + ",\n" +
            "  \"y_filter_shift\": " + json_number(settings.y_filter_shift) + ",\n" +
            "  \"m_filter_shift\": " + json_number(settings.m_filter_shift) + ",\n" +
@@ -274,6 +277,9 @@ std::string settings_delta_json(const RenderSettings& before, const RenderSettin
     }
     if (before.exposure_compensation_ev != after.exposure_compensation_ev) {
         add("exposure_compensation_ev", json_number(after.exposure_compensation_ev));
+    }
+    if (before.highlight_extension_ev != after.highlight_extension_ev) {
+        add("highlight_extension_ev", json_number(after.highlight_extension_ev));
     }
     if (before.print_exposure != after.print_exposure) {
         add("print_exposure", json_number(after.print_exposure));

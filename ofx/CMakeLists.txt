@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(SpektraLabOFX VERSION 0.27 LANGUAGES CXX)
+project(SpektraLabOFX VERSION 0.28 LANGUAGES CXX)
 add_compile_definitions(SPK_OFX_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
                         SPK_OFX_VERSION_MINOR=${PROJECT_VERSION_MINOR}
                         SPK_OFX_VERSION_TEXT="${PROJECT_VERSION}")
@@ -79,6 +79,7 @@ if(SPEKTRALAB_CUDA_ROOT)
        OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_ofx_input.spv"
        OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_fir_tile.spv"
        OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_spectral_epilogue.spv"
+       OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_print_highlights.spv"
        OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_spectral_tile.spv"
        OR NOT EXISTS "${SPEKTRALAB_ENGINE_RESOURCES}/vulkan/spk_iir_df_lines.spv")
         message(FATAL_ERROR "Build the engine with SPEKTRALAB_CUDA_ROOT first")

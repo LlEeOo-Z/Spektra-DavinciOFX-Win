@@ -42,7 +42,7 @@ class PackageTests(unittest.TestCase):
                    f"SPEKTRALAB_ENGINE_BUILD:PATH={self.engine}\n")
         kernels = ["spk_ofx_input", "spk_ofx_present", "spk_iir_df_lines", "spk_iir_df_acc",
                    "spk_cctf_decode", "spk_cctf_encode_matrix", "spk_fir_tile",
-                   "spk_spectral_epilogue", "spk_spectral_tile"]
+                   "spk_spectral_epilogue", "spk_spectral_tile", "spk_print_highlights"]
         self.write(self.engine / "CMakeCache.txt",
                    "SPEKTRALAB_VULKAN_KERNELS:INTERNAL=" + ";".join(kernels))
         for kernel in kernels:
@@ -58,7 +58,7 @@ class PackageTests(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
 
     def test_exact_tree_requires_identity_probe(self):
-        self.assertEqual(len(pkg.checked_files(self.build)), 11)
+        self.assertEqual(len(pkg.checked_files(self.build)), 12)
         self.probe.assert_called_once()
         self.assertTrue(self.probe.call_args.kwargs["check"])
 
@@ -96,7 +96,7 @@ class PackageTests(unittest.TestCase):
         path = self.engine / "CMakeCache.txt"
         good = path.read_text(encoding="utf-8")
         for shader in ("spk_cctf_decode", "spk_cctf_encode_matrix", "spk_fir_tile",
-                       "spk_spectral_epilogue", "spk_spectral_tile"):
+                       "spk_spectral_epilogue", "spk_spectral_tile", "spk_print_highlights"):
             # An old build can omit the same kernel from both the cache and the bundle.
             bundled = self.resources / "vulkan" / (shader + ".spv")
             bundled.unlink()

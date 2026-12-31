@@ -1353,6 +1353,16 @@ Grades relying on metering or locked EV may change on upgrade.
 
 ### 23.3 Windows engine parameters
 
+Windows 0.28 adds `highlight_extension_ev` at
+`print_render.highlight_extension_ev` (float, PRINT, non-live, 0 to 3,
+default 0). Zero bypasses the operation. Positive values force float32
+in the OFX adapter and invalidate the completed print while retaining
+the negative. On a print scan, after scanner corrections and optional
+EDR, before conversion to the output primaries or transfer encoding,
+multiply linear RGB by `2^(ev * smoothstep(0.36, 0.90, Y))`.
+Y uses the scan primaries' RGB-to-XYZ luminance row. The gain preserves
+signed channels and superwhites. Film-only scans and DI bypass this step.
+
 Windows adds `output_gamut_compression` at `io.output_gamut_compress.algorithm`
 (string, PRINT, non-live, default `cam16ucs`, alternative `off`). Reject other
 values. Scan index 1 sets `scan_color_space` to `sRGB`. Indices 0 and 2 set it
